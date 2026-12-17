@@ -22,7 +22,11 @@ import (
 	"github.com/chancelyg/memento/internal/database"
 )
 
-const usage = "usage: memento [serve|refresh|reset-admin|hash-password]"
+const usage = "usage: memento [serve|refresh|reset-admin|hash-password|version]"
+
+// Version is set at build time with
+// -ldflags "-X github.com/chancelyg/memento/internal/app.Version=v2.0.0".
+var Version = "dev"
 
 // loadEnv sets variables from a .env file in the working directory without
 // replacing values already present in the environment.
@@ -72,6 +76,10 @@ func Run(args []string) error {
 	if len(args) != 0 {
 		return errors.New(usage)
 	}
+	if cmd == "version" {
+		fmt.Println(Version)
+		return nil
+	}
 	if err := loadEnv(".env"); err != nil {
 		return err
 	}
@@ -112,7 +120,7 @@ func Run(args []string) error {
 	defer stop()
 	result := make(chan error, 1)
 	go func() { result <- server.ListenAndServe() }()
-	fmt.Printf("Listening on %s\n", listen)
+	fmt.Printf("Memento %s listening on %s\n", Version, listen)
 	select {
 	case err := <-result:
 		return err

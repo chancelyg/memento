@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"log"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -28,6 +29,14 @@ func Exists(dir string) bool {
 	_, err := os.Stat(filepath.Join(dir, File))
 	return err == nil
 }
+
+// migrations[i] upgrades a database from version i+1 to i+2. Append a step
+// whenever schema.sql changes, and raise its user_version to match. Steps run
+// in one transaction with foreign keys on, so they cannot toggle that pragma.
+var migrations []string
+
+// Version is the schema version this program reads and writes.
+func Version() int { return 1 + len(migrations) }
 
 func Open(dir string, create bool) (*sql.DB, error) {
 	p, err := filepath.Abs(filepath.Join(dir, File))
@@ -57,21 +66,68 @@ func Open(dir string, create bool) (*sql.DB, error) {
 	if err == nil {
 		err = db.QueryRow("PRAGMA user_version").Scan(&version)
 	}
-	if err == nil && version != 1 {
-		err = fmt.Errorf("%s: unsupported database version %d", p, version)
+	switch {
+	case err != nil:
+	case create && version != Version():
+		err = fmt.Errorf("schema.sql is version %d, program expects %d", version, Version())
+	case version > Version():
+		err = fmt.Errorf("%s is schema version %d, newer than this program (%d): run a newer release, or restore the backup taken before the upgrade", p, version, Version())
+	case version < 1:
+		err = fmt.Errorf("%s: not a Memento database (version %d)", p, version)
 	}
 	if err == nil && !create {
 		err = verify(db)
 	}
+	if err == nil && version < Version() {
+		err = migrate(db, p, version)
+	}
 	if err == nil {
 		_, err = db.Exec("PRAGMA journal_mode=WAL")
 	}
-
 	if err != nil {
 		db.Close()
 		return nil, err
 	}
 	return db, nil
+}
+
+// migrate copies the database next to itself, then upgrades it in one
+// transaction. A failed step leaves the original untouched; a finished one
+// can only be undone by restoring the copy.
+func migrate(db *sql.DB, p string, from int) (err error) {
+	backup := fmt.Sprintf("%s.v%d-%s.bak", p, from, time.Now().UTC().Format("20060102T150405.000Z"))
+	f, err := os.OpenFile(backup, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	f.Close()
+	defer func() {
+		// Nothing changed, so the copy is redundant.
+		if err != nil {
+			os.Remove(backup)
+		}
+	}()
+	if _, err = db.Exec("VACUUM INTO ?", backup); err != nil {
+		return fmt.Errorf("backup before migration: %w", err)
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for v := from; v < Version(); v++ {
+		if _, err = tx.Exec(migrations[v-1]); err != nil {
+			return fmt.Errorf("migrate to version %d: %w", v+1, err)
+		}
+	}
+	if _, err = tx.Exec(fmt.Sprintf("PRAGMA user_version=%d", Version())); err != nil {
+		return err
+	}
+	if err = tx.Commit(); err != nil {
+		return err
+	}
+	log.Printf("database upgraded from version %d to %d; previous copy: %s", from, Version(), backup)
+	return nil
 }
 
 // verify refuses a damaged database instead of serving partial data.

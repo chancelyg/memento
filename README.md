@@ -71,7 +71,7 @@ CGO_ENABLED=0 go build -trimpath -o memento ./cmd/memento
 
 站点地址可以留空，此时 RSS、站点地图等绝对链接按访问地址生成。
 
-带入已有数据时，把 `memento.db` 放进数据目录即可。启动时会检查数据库版本、完整性和外键，不通过就报错退出，不会改动原文件。
+带入已有数据时，把 `memento.db` 放进数据目录即可。启动时会检查完整性和外键，不通过就报错退出，不会改动原文件。旧版本的库会先另存副本再[升级表结构](#升级)；比程序新的库拒绝打开。
 
 ## 写作与发布
 
@@ -164,7 +164,15 @@ pages/关于.md
 
 ### 首次启动
 
-准备好服务账号，把程序放到 `/usr/local/bin/memento`，安装 systemd 服务后启动：
+从 [Releases](https://github.com/chancelyg/memento/releases) 下载对应架构的程序和 `SHA256SUMS`，校验后安装：
+
+```bash
+sha256sum -c --ignore-missing SHA256SUMS
+sudo install -m 0755 memento-linux-amd64 /usr/local/bin/memento
+memento version
+```
+
+准备好服务账号，安装 systemd 服务后启动：
 
 ```bash
 sudo systemctl enable --now memento
@@ -184,6 +192,21 @@ sudo journalctl -u memento | grep -A1 Administrator
 - `GET /api/health` 返回 200，未登录时 `GET /private/diaries` 返回 401。
 - 首页正常但登录返回 403，检查反代是否原样转发了 Host，尤其是非默认端口。
 - 小图能上传而大图返回 413，检查反代的请求大小限制。横幅允许 10 MiB，收藏请求允许 20 MiB。
+
+### 升级
+
+程序打开数据库时自动升级表结构：先在数据目录另存一份 `memento.db.v<旧版本>-<时间>.bak`，再在一个事务里迁移，失败则保持原样。旧程序拒绝打开升级过的数据库，回到旧版本时要同时换回这份备份。
+
+手动升级就是停服务、替换程序、启动。想自动升级，安装[更新脚本](deploy/memento-update.sh)和定时器，它每天检查一次最新正式版：
+
+```bash
+sudo install -m 0755 deploy/memento-update.sh /usr/local/sbin/memento-update
+sudo cp deploy/memento-update.service deploy/memento-update.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now memento-update.timer
+```
+
+脚本下载新版并核对校验和，停服务后把程序和数据库另存到 `/var/backups/memento/`（保留最近 3 份），换上新程序启动。30 秒内 `/api/health` 不通过就换回旧程序和数据库。监听地址或路径与示例不同时，在 `/etc/default/memento-update` 中设置 `HEALTH`、`BIN`、`DATA` 等变量。预发布版本不会自动安装。立即检查一次：`sudo systemctl start memento-update`，结果见 `journalctl -u memento-update`。
 
 ### 用私有 Git 仓库发布
 

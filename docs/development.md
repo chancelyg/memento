@@ -114,7 +114,7 @@ GOBIN="$out" go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
 "$out/govulncheck" -mode=binary "$out/memento"
 ```
 
-推送 `v*` 标签会在检查通过后发布 Linux amd64 和 arm64 二进制及校验和，不会替换运行中的服务。推送需单独授权，见[推送](#推送)。
+推送 `v*` 标签会在检查通过后发布 Linux amd64 和 arm64 二进制及校验和，版本号即标签名，`memento version` 可查看。正式版用 `vX.Y.Z`，带 `-` 的标签（如 `v2.1.0-rc.1`）作为预发布，不会被自动更新脚本安装。发布说明从同一历史上的上一个标签生成。CI 不登录服务器，部署由服务器上的[更新脚本](../README.md#升级)完成。推送需单独授权，见[推送](#推送)。
 
 ## 提交前自检
 
