@@ -1,0 +1,409 @@
+package web
+
+import (
+	"bytes"
+	"database/sql"
+	"encoding/xml"
+	"fmt"
+	"html/template"
+	"net/http"
+	"net/url"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/chancelyg/memento/internal/auth"
+	"github.com/chancelyg/memento/internal/comment"
+	"github.com/chancelyg/memento/internal/config"
+	"github.com/chancelyg/memento/internal/content"
+	"github.com/chancelyg/memento/internal/favorite"
+	"github.com/chancelyg/memento/internal/httpx"
+	"github.com/chancelyg/memento/internal/setting"
+)
+
+type Server struct {
+	DB        *sql.DB
+	Config    *config.Store
+	Templates *template.Template
+	Auth      *auth.Service
+	Content   *content.Service
+	Settings  *setting.Service
+	Comments  *comment.Service
+	Favorites *favorite.Service
+}
+
+func (a *Server) commentPage(v *view, r *http.Request, slug string) {
+	const size = 30
+	page := httpx.Number(r.URL.Query(), "comments", 1)
+	if page < 1 || page > 1000000 {
+		page = 1
+	}
+	rows := a.Comments.List(slug, slug == "", size+1, (page-1)*size)
+	v.Comments = rows[:min(len(rows), size)]
+	if slug != "" {
+		// A reply may reference a different page. Rank only approved comments in this thread.
+		for i := range v.Comments {
+			c := &v.Comments[i]
+			if c.Parent == 0 {
+				continue
+			}
+			c.ParentURL = fmt.Sprintf("?comments=%d#c%d", c.ParentRank/size+1, c.Parent)
+		}
+	}
+	suffix := "#comments"
+	if slug == "" {
+		suffix = "#review"
+	}
+	for _, direction := range []int{-1, 1} {
+		if direction == -1 && page == 1 || direction == 1 && len(rows) <= size {
+			continue
+		}
+		title := "上一页"
+		if direction == 1 {
+			title = "下一页"
+		}
+		q := r.URL.Query()
+		q.Set("comments", strconv.Itoa(page+direction))
+		v.CommentLinks = append(v.CommentLinks, link{title, "?" + q.Encode() + suffix, false})
+	}
+}
+
+var labels = map[string]string{"posts": "长文", "notes": "短文", "refs": "参考", "pages": "页面", "archive": "归档", "login": "登录", "profile": "个人信息", "diary": "日记", "admin": "管理", "search": "搜索", "favorites": "收藏", "home": "首页"}
+
+type link struct {
+	Title, URL string
+	Active     bool
+}
+
+type view struct {
+	Columns                                                                                []*content.Article
+	BannerVersion                                                                          string
+	CommentLinks                                                                           []link
+	Years                                                                                  []string
+	Today                                                                                  string
+	Site                                                                                   setting.Site
+	CSRF, Username, Title, Page, Canonical, Description, Image, Query, Tag, Kind, Revision string
+	Nav, Tags, Pages, Filters                                                              []link
+	Post                                                                                   *content.Article
+	Articles                                                                               []*content.Article
+	Groups                                                                                 map[string][]*content.Article
+	Comments                                                                               []comment.Comment
+	Favorites                                                                              []httpx.Object
+	Favorite                                                                               httpx.Object
+	Locked, Private, Panorama, MustChange, TOTP                                            bool
+	Total, Count                                                                           int
+	Runtime                                                                                runtime
+}
+
+// runtime is what the administration page shows of the stored configuration.
+type runtime struct {
+	Origin, Zone, Repository, Branch string
+	TTL                              int
+	Webhook                          bool
+	Keys                             []keyState
+}
+
+type keyState struct {
+	Scope, Label string
+	Set          bool
+}
+
+var keyLabels = map[string]string{"favorites": "收藏", "diaries": "日记（只读）", "comments": "待审评论数", "refresh": "刷新内容", "site": "站点信息"}
+
+func runtimeView(c config.Security) runtime {
+	v := runtime{Origin: c.Origin, Zone: c.Zone, Repository: c.Repository, Branch: c.Branch, TTL: c.TTL, Webhook: c.Webhook != ""}
+	for _, scope := range config.Scopes {
+		v.Keys = append(v.Keys, keyState{scope, keyLabels[scope], c.Keys[scope] != ""})
+	}
+	return v
+}
+
+func links(q url.Values, name string, items []string, names map[string]string) []link {
+	current := q.Get(name)
+	q.Del("page")
+	var out []link
+	for _, item := range items {
+		label := names[item]
+		if item == "" {
+			label = "全部"
+		} else if label == "" {
+			label = item
+		}
+		q.Set(name, item)
+		out = append(out, link{label, "?" + q.Encode(), item == current})
+	}
+	return out
+}
+
+func (v *view) paginate(r *http.Request, n, page, size int) {
+	last := (n + size - 1) / size
+	if last < 2 {
+		return
+	}
+	q := r.URL.Query()
+	for i := 1; i <= last; i++ {
+		if i > 1 && i < last && (i < page-2 || i > page+2) {
+			continue
+		}
+		q.Set("page", strconv.Itoa(i))
+		v.Pages = append(v.Pages, link{strconv.Itoa(i), "?" + q.Encode(), page == i})
+	}
+}
+
+func (a *Server) Page(w http.ResponseWriter, r *http.Request) {
+	idx := a.Content.Current()
+	route := r.URL.Path
+	if strings.HasPrefix(route, "/api/") || strings.HasPrefix(route, "/private/") {
+		httpx.Fail(w, 404)
+		return
+	}
+	id := strings.TrimPrefix(route, "/")
+	if id == "" {
+		id = "home"
+	}
+	q := r.URL.Query()
+	page := httpx.Number(q, "page", 1)
+	if page < 1 || page > 1000000 {
+		httpx.Fail(w, 400)
+		return
+	}
+	v := view{Today: time.Now().In(a.Config.Zone()).Format(time.DateOnly), Page: id, Title: labels[id], Site: a.Settings.Site(), CSRF: a.Auth.CSRF(r), Canonical: a.Auth.Base(r) + route, Query: strings.TrimSpace(q.Get("q")), Kind: q.Get("type"), Tag: q.Get("tag"), Groups: map[string][]*content.Article{}}
+	v.Description = v.Site.Slogan
+	if id == "home" || id == "admin" {
+		v.BannerVersion = a.Settings.BannerVersion()
+	}
+	// External links remain navigable, but only local resources may load on their own.
+	if !setting.Local(v.Site.Icon, a.Config.Get().Origin) {
+		v.Site.Icon = ""
+	}
+	if !setting.Local(v.Site.Beacon, a.Config.Get().Origin) {
+		v.Site.Beacon = ""
+	}
+	if v.CSRF != "" {
+		cfg := a.Config.Get()
+		v.Username = cfg.Username
+		v.MustChange = cfg.MustChangePassword
+		v.TOTP = cfg.TOTP != ""
+	}
+	nav := v.Site.Navigation
+	if strings.TrimSpace(nav) == "" {
+		nav = setting.Navigation
+	}
+	for _, key := range strings.Fields(nav) {
+		if key == "diary" && v.CSRF == "" {
+			continue
+		}
+		dest, title := "/"+key, labels[key]
+		if key == "home" {
+			dest = "/"
+		}
+		if key == "pages" {
+			if idx.BySlug["about"] == nil || idx.BySlug["about"].Password != "" {
+				continue
+			}
+			dest = "/p/about"
+			title = "关于"
+		}
+		v.Nav = append(v.Nav, link{title, dest, route == dest})
+	}
+	switch {
+	case id == "login":
+		if v.CSRF != "" {
+			http.Redirect(w, r, "/admin", 303)
+			return
+		}
+		v.Private = true
+	case id == "profile" || id == "diary" || id == "admin":
+		if v.CSRF == "" {
+			http.Redirect(w, r, "/login?next="+id, 303)
+			return
+		}
+		if v.MustChange && id != "profile" {
+			http.Redirect(w, r, "/profile", 303)
+			return
+		}
+		v.Private = true
+		if id == "admin" {
+			v.Runtime = runtimeView(a.Config.Get())
+			v.Revision = idx.Revision
+			v.Count = len(idx.Posts)
+			a.commentPage(&v, r, "")
+			v.Favorites, v.Total = a.Favorites.List("", "", page, 24)
+			v.paginate(r, v.Total, page, 24)
+		}
+	case strings.HasPrefix(id, "p/"):
+		p := idx.BySlug[strings.TrimPrefix(id, "p/")]
+		if p == nil {
+			httpx.Fail(w, 404)
+			return
+		}
+		v.Page = "article"
+		v.Title = p.Title
+		v.Private = p.Password != ""
+		v.Locked = !a.Content.Allowed(r, p)
+		if !v.Locked {
+			v.Post = p
+			a.commentPage(&v, r, p.Slug)
+			v.Description = p.Summary
+			if p.Image != "" && !v.Private {
+				v.Image = p.Image
+				if !httpx.WebURL(p.Image) {
+					v.Image = a.Auth.Base(r) + p.Image
+				}
+			}
+			for _, other := range idx.Posts {
+				if other != p && other.Password == "" && other.Kind == p.Kind && other.Topic() == p.Topic() {
+					v.Articles = append(v.Articles, other)
+					if len(v.Articles) == 4 {
+						break
+					}
+				}
+			}
+		}
+	case strings.HasPrefix(id, "favorites/"):
+		n, e := strconv.ParseInt(strings.TrimPrefix(id, "favorites/"), 10, 64)
+		if e != nil {
+			httpx.Fail(w, 404)
+			return
+		}
+		v.Favorite, e = a.Favorites.Get(n)
+		if e == sql.ErrNoRows {
+			httpx.Fail(w, 404)
+			return
+		}
+		httpx.Check(e)
+		v.Page = "work"
+		v.Title = v.Favorite["name"].(string)
+	case id == "favorites":
+		if v.Kind != "" && favorite.Kinds[v.Kind] == "" {
+			httpx.Fail(w, 400)
+			return
+		}
+		v.Filters = links(r.URL.Query(), "type", []string{"", "movie", "book", "game"}, favorite.Kinds)
+		v.Favorites, v.Total = a.Favorites.List(v.Kind, "", page, 24)
+		v.paginate(r, v.Total, page, 24)
+	case id == "home" || id == "posts" || id == "notes" || id == "refs" || id == "search" || id == "archive":
+		tags := []string{}
+		seen := map[string]bool{}
+		for _, p := range idx.Posts {
+			if p.Password != "" || p.Kind == "pages" && id != "search" || id == "home" && p.Kind == "refs" {
+				continue
+			}
+			if (id == "posts" || id == "notes" || id == "refs") && id != p.Kind || id == "search" && v.Kind != "" && v.Kind != p.Kind {
+				continue
+			}
+			for _, t := range p.Categories {
+				if t != "" && !seen[t] {
+					tags = append(tags, t)
+					seen[t] = true
+				}
+			}
+			if v.Tag != "" && !slices.Contains(p.Categories, v.Tag) {
+				continue
+			}
+			if (id == "search" || id == "refs") && !strings.Contains(strings.ToLower(p.Title+" "+p.Body+" "+p.Summary+" "+strings.Join(p.Categories, " ")), strings.ToLower(v.Query)) {
+				continue
+			}
+			if id == "posts" && p.Column {
+				if page == 1 {
+					v.Columns = append(v.Columns, p)
+				}
+				continue
+			}
+			v.Articles = append(v.Articles, p)
+			if id == "refs" {
+				v.Groups[p.Topic()] = append(v.Groups[p.Topic()], p)
+			}
+			if id == "archive" {
+				yr := p.Date[:4]
+				if len(v.Groups[yr]) == 0 {
+					v.Years = append(v.Years, yr)
+				}
+				v.Groups[yr] = append(v.Groups[yr], p)
+			}
+		}
+		if id == "refs" {
+			for _, group := range v.Groups {
+				sort.SliceStable(group, func(i, j int) bool { return group[i].Default && !group[j].Default })
+			}
+		}
+		if id == "home" {
+			v.Panorama = v.BannerVersion != ""
+			v.Favorites, _ = a.Favorites.List("", "", 1, 6)
+			v.Comments = a.Comments.List("", false, -1, 0)
+			v.Articles = v.Articles[:min(6, len(v.Articles))]
+		}
+		if id == "posts" || id == "search" {
+			sort.Strings(tags)
+			v.Tags = links(r.URL.Query(), "tag", append([]string{""}, tags...), nil)
+		}
+		if id == "posts" {
+			sort.SliceStable(v.Articles, func(i, j int) bool { return v.Articles[i].Pinned && !v.Articles[j].Pinned })
+		}
+		if id == "search" {
+			v.Filters = links(r.URL.Query(), "type", []string{"", "posts", "notes", "refs", "pages"}, labels)
+			v.Private = true
+		}
+		if id == "notes" || id == "posts" || id == "search" {
+			const size = 12
+			n := len(v.Articles)
+			v.paginate(r, n, page, size)
+			v.Articles = v.Articles[min(n, (page-1)*size):min(n, page*size)]
+		}
+	default:
+		httpx.Fail(w, 404)
+		return
+	}
+	var buf bytes.Buffer
+	httpx.Check(a.Templates.ExecuteTemplate(&buf, "base", &v))
+	if !v.Private && v.CSRF == "" {
+		etag := "\"" + auth.Digest(buf.String()) + "\""
+		w.Header().Set("ETag", etag)
+		w.Header().Set("Cache-Control", "private, no-cache")
+		if r.Header.Get("If-None-Match") == etag {
+			w.WriteHeader(304)
+			return
+		}
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(buf.Bytes())
+}
+
+func (a *Server) Feed(w http.ResponseWriter, r *http.Request) {
+	base := a.Auth.Base(r)
+	if r.URL.Path == "/robots.txt" {
+		fmt.Fprintf(w, "User-agent: *\nDisallow: /private/\nDisallow: /admin\nSitemap: %s/sitemap.xml\n", base)
+		return
+	}
+	esc := func(s string) string { var b bytes.Buffer; xml.EscapeText(&b, []byte(s)); return b.String() }
+	rss := r.URL.Path == "/rss.xml"
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	fmt.Fprint(w, xml.Header)
+	if rss {
+		fmt.Fprintf(w, "<rss version=\"2.0\"><channel><title>%s</title><link>%s/</link><description>%s</description>", esc(a.Settings.Site().Name), base, esc(a.Settings.Site().Slogan))
+	} else {
+		fmt.Fprint(w, `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`)
+	}
+	for _, p := range a.Content.Current().Posts {
+		if p.Password != "" {
+			continue
+		}
+		link := esc(base + p.URL())
+		if rss {
+			if p.Kind == "pages" {
+				continue
+			}
+			t, _ := time.Parse(time.DateOnly, p.Date)
+			fmt.Fprintf(w, "<item><title>%s</title><link>%s</link><guid>%s</guid><pubDate>%s</pubDate><description>%s</description></item>", esc(p.Title), link, link, t.Format(time.RFC1123Z), esc(p.Summary))
+		} else {
+			fmt.Fprintf(w, "<url><loc>%s</loc></url>", link)
+		}
+	}
+	if rss {
+		fmt.Fprint(w, "</channel></rss>")
+	} else {
+		fmt.Fprint(w, "</urlset>")
+	}
+}

@@ -1,0 +1,26 @@
+[Unit]
+Description=Memento
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=memento
+Group=memento
+StateDirectory=memento
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/memento
+Environment=MEMENTO_DATA=/var/lib/memento
+Environment=MEMENTO_LISTEN=127.0.0.1:23457
+ExecStart=/usr/local/bin/memento serve
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=85s
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/memento
+
+[Install]
+WantedBy=multi-user.target

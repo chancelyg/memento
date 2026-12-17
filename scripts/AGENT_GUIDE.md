@@ -1,0 +1,26 @@
+# 给 Memento 客户端的操作说明
+
+接口字段、权限和状态码以 [HTTP API](../docs/api.md) 为准。
+
+## 添加收藏
+
+先按类型和名称搜索，核对作品和版本。匹配时更新原 ID；有歧义时请用户确认。没有海报就先补图，不要提交空白占位。
+
+[submit_example.py](submit_example.py) 只封装创建。它从客户端环境变量 `MEMENTO_BASE_URL` 和 `MEMENTO_API_KEY` 读取站点地址与 favorites 密钥。请通过本地安全环境注入密钥，不写入脚本或命令历史。
+
+```python
+from submit_example import submit_favorite
+
+book = submit_favorite(
+    item_type="book",
+    name="Walden",
+    author="Henry David Thoreau",
+    image_url="https://example.org/walden.jpg",
+)
+```
+
+调用前替换示例图片地址。这个助手接收 author 等顶层参数，不直接接收 extra。若提交结果不明，先查询站点，不要自动重发。
+
+## 查询日记
+
+只在用户明确授权的范围内使用 diaries 密钥。查询结果包含完整正文，不记录查询地址、请求头或响应体。不要尝试通过浏览器会话写入日记，也不要向用户索取密码或验证码。

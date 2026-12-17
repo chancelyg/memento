@@ -1,0 +1,65 @@
+package content
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func write(t *testing.T, root, name, data string) {
+	t.Helper()
+	p := filepath.Join(root, name)
+	if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const png = "\x89PNG\r\n\x1a\n"
+
+func TestParseRelativeImages(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "posts/初夏 散步.md", "---\ntitle: 初夏\nslug: summer\ndate: 2026-06-12\ncategories: [生活]\ncover: .assets/a.png\n---\n![湖](.assets/a.png) ![lost](/imgs/old.png) ![r](https://img.example/x.png)\n")
+	write(t, root, "posts/.assets/a.png", png)
+	write(t, root, "posts/.assets/unused.png", png)
+	idx, err := parse(root, "r1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := idx.BySlug["summer"]
+	html := string(p.HTML)
+	if !strings.Contains(html, `src="/media/summer/posts/.assets/a.png"`) || !strings.Contains(html, `src="/imgs/old.png"`) || strings.Contains(html, `src="https://`) {
+		t.Fatal(html)
+	}
+	if len(p.Files) != 1 || p.Files["posts/.assets/a.png"] == "" || p.Image != "/media/summer/posts/.assets/a.png" || p.Topic() != "生活" {
+		t.Fatal("references", p.Files, p.Image)
+	}
+}
+
+func TestParseRejects(t *testing.T) {
+	for name, doc := range map[string]string{
+		"unknown field": "---\ntitle: a\nslug: a\ndate: 2026-01-01\npasword_hash: x\n---\n",
+		"missing image": "---\ntitle: a\nslug: a\ndate: 2026-01-01\n---\n![x](.assets/none.png)\n",
+		"escape":        "---\ntitle: a\nslug: a\ndate: 2026-01-01\n---\n![x](../../etc/passwd)\n",
+		"not image":     "---\ntitle: a\nslug: a\ndate: 2026-01-01\n---\n![x](note.txt)\n",
+		"bad date":      "---\ntitle: a\nslug: a\ndate: 2026/01/01\n---\n",
+		"no header":     "hello",
+	} {
+		root := t.TempDir()
+		write(t, root, "notes/doc.md", doc)
+		write(t, root, "notes/note.txt", "text")
+		if _, err := parse(root, "r"); err == nil || !strings.Contains(err.Error(), "notes/doc.md") {
+			t.Error(name, err)
+		}
+	}
+	root := t.TempDir()
+	write(t, root, "posts/a.md", "---\ntitle: a\nslug: same\ndate: 2026-01-01\n---\n")
+	write(t, root, "notes/b.md", "---\ntitle: b\nslug: same\ndate: 2026-01-01\n---\n")
+	write(t, root, "posts/c.md", "---\ntitle: c\nslug: c\ndate: 2026-01-01\ndraft: true\n---\n![x](missing.png)")
+	if _, err := parse(root, "r"); err == nil || !strings.Contains(err.Error(), "重复") {
+		t.Fatal(err)
+	}
+}

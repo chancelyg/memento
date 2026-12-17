@@ -1,0 +1,132 @@
+package web
+
+import (
+	"bytes"
+	"context"
+	"log"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/chancelyg/memento/internal/diary"
+	"github.com/chancelyg/memento/internal/httpx"
+	"github.com/chancelyg/memento/internal/media"
+)
+
+func (a *Server) Router() http.Handler {
+	r := chi.NewRouter()
+	journal := diary.Service{DB: a.DB, Auth: a.Auth}
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			defer func() {
+				if err := recover(); err != nil {
+					if err == http.ErrAbortHandler {
+						panic(err)
+					}
+					log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
+					httpx.Fail(w, 500)
+				}
+			}()
+			h := w.Header()
+			h.Set("Cache-Control", "no-store")
+			h.Set("X-Content-Type-Options", "nosniff")
+			h.Set("X-Frame-Options", "DENY")
+			h.Set("Referrer-Policy", "no-referrer")
+			h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+			if r.URL.Path == "/api/favorites" || strings.HasPrefix(r.URL.Path, "/api/favorites/") {
+				h.Set("Access-Control-Allow-Origin", "*")
+				if r.Method == "OPTIONS" {
+					h.Set("Access-Control-Allow-Headers", "Content-Type, X-API-Key")
+					h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE")
+					w.WriteHeader(204)
+					return
+				}
+			}
+			size := int64(65536)
+			switch {
+			case r.URL.Path == "/private/settings/banner":
+				size = media.MaxImage
+			case r.URL.Path == "/session":
+				size = 8192
+			case strings.HasPrefix(r.URL.Path, "/api/favorites") || strings.HasPrefix(r.URL.Path, "/private/favorites"):
+				size = 20 << 20
+			case r.URL.Path == "/hooks/github":
+				size = 2 << 20
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, size)
+			next.ServeHTTP(w, r)
+		})
+	})
+	r.Get("/assets/*", func(w http.ResponseWriter, r *http.Request) {
+		p := "static/" + chi.URLParam(r, "*")
+		b, e := Files.ReadFile(p)
+		if e != nil {
+			httpx.Fail(w, 404)
+			return
+		}
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		http.ServeContent(w, r, p, time.Time{}, bytes.NewReader(b))
+	})
+	r.Get("/api/health", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		var ready int
+		if err := a.DB.QueryRowContext(ctx, "SELECT id FROM config WHERE id=1").Scan(&ready); err != nil {
+			httpx.Fail(w, 503)
+			return
+		}
+		httpx.Reply(w, 200, httpx.Object{"status": "ok"})
+	})
+	r.Get("/api/auth/verify", func(w http.ResponseWriter, r *http.Request) {
+		if a.Auth.Key(w, r, "favorites") {
+			httpx.Reply(w, 200, httpx.Object{"valid": true})
+		}
+	})
+	for _, m := range []string{"GET", "POST", "DELETE"} {
+		r.MethodFunc(m, "/session", a.Auth.Session)
+	}
+	for _, prefix := range []string{"/api", "/private"} {
+		for _, p := range []string{"/diaries", "/diaries/{id}"} {
+			r.Get(prefix+p, journal.Handle)
+		}
+		for _, p := range []string{"/favorites", "/favorites/{id}"} {
+			r.Get(prefix+p, a.Favorites.Handle)
+		}
+		r.Post(prefix+"/favorites", a.Favorites.Handle)
+		r.Put(prefix+"/favorites/{id}", a.Favorites.Handle)
+		r.Delete(prefix+"/favorites/{id}", a.Favorites.Handle)
+		r.Get(prefix+"/settings/site", a.Settings.Handle)
+		r.Put(prefix+"/settings/site", a.Settings.Handle)
+		r.Post(prefix+"/refresh", a.Content.Reload)
+		r.Get(prefix+"/comments/pending", a.Comments.Pending)
+	}
+	for _, m := range []string{"PUT", "POST", "DELETE"} {
+		r.MethodFunc(m, "/private/account/{item}", a.Auth.Account)
+		r.MethodFunc(m, "/private/settings/keys/{scope}", a.Settings.Runtime)
+	}
+	r.Get("/private/settings/runtime", a.Settings.Runtime)
+	r.Put("/private/settings/runtime", a.Settings.Runtime)
+	r.Post("/private/settings/webhook", a.Settings.Runtime)
+	r.Get("/api/favorites/{id}/image", a.Favorites.Poster)
+	r.Post("/api/favorites/{id}/image", a.Favorites.Upload)
+	r.Post("/private/diaries", journal.Handle)
+	r.Patch("/private/diaries/{id}", journal.Handle)
+	r.Delete("/private/diaries/{id}", journal.Handle)
+	r.Post("/hooks/github", a.Content.Hook)
+	r.Post("/p/{slug}/unlock", a.Content.Unlock)
+	r.Post("/p/{slug}/comments", a.Comments.Submit)
+	r.Post("/private/comments/{id}", a.Comments.Moderate)
+	r.Get("/media/home.jpg", a.Settings.Banner)
+	r.Put("/private/settings/banner", a.Settings.Banner)
+	r.Delete("/private/settings/banner", a.Settings.Banner)
+	r.Get("/media/{slug}/*", a.Content.Media)
+	r.Get("/p/{slug}/source", a.Content.Source)
+	for _, p := range []string{"/rss.xml", "/sitemap.xml", "/robots.txt"} {
+		r.Get(p, a.Feed)
+	}
+	r.Get("/*", a.Page)
+	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) { httpx.Fail(w, 405) })
+	return r
+}

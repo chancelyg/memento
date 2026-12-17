@@ -1,0 +1,34 @@
+package comment
+
+import (
+	"testing"
+
+	"github.com/chancelyg/memento/internal/content"
+	"github.com/chancelyg/memento/internal/database"
+	"github.com/chancelyg/memento/internal/setting"
+)
+
+func TestUnindexedThreadHiddenFromHome(t *testing.T) {
+	db, err := database.Open(t.TempDir(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	_, err = db.Exec(`INSERT INTO config VALUES(1,'{}','{}');
+ INSERT INTO comments(slug,author,body,status,owner,created)
+ VALUES('missing','', 'text','approved',1,'2025-01-01')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	articles := &content.Service{}
+	if err = articles.Load(); err != nil {
+		t.Fatal(err)
+	}
+	svc := Service{DB: db, Content: articles, Settings: &setting.Service{DB: db}}
+	if len(svc.List("", false, 3, 0)) != 0 {
+		t.Error("orphaned thread on homepage")
+	}
+	if rows := svc.List("", true, 30, 0); len(rows) != 1 || rows[0].Author != "站长" {
+		t.Error("missing thread in moderation")
+	}
+}

@@ -1,0 +1,328 @@
+package content
+
+import (
+	"archive/tar"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log"
+	"net/http"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/chancelyg/memento/internal/auth"
+	"github.com/chancelyg/memento/internal/config"
+	"github.com/chancelyg/memento/internal/httpx"
+	"github.com/chancelyg/memento/internal/media"
+)
+
+// Published trees live in Dir/site/<revision>; Dir/site/current links to the
+// live one. The database never stores article content.
+type Service struct {
+	Auth    *auth.Service
+	Config  *config.Store
+	Dir     string
+	current atomic.Pointer[Index]
+	refresh sync.Mutex
+	pending sync.WaitGroup
+}
+
+const maxTree = 1 << 30
+
+var (
+	errEmpty = errors.New("新版本没有任何文章，已拒绝替换现有站点")
+	commitRE = regexp.MustCompile("^[0-9a-f]{40}$")
+)
+
+// Current returns the published index. Treat it as read-only.
+func (a *Service) Current() *Index { return a.current.Load() }
+
+func (a *Service) site() string { return filepath.Join(a.Dir, "site") }
+
+// Load restores the last published tree. A missing or unreadable tree leaves
+// the site empty until the next refresh instead of refusing to start.
+func (a *Service) Load() error {
+	a.current.Store(&Index{BySlug: map[string]*Article{}})
+	rev, err := os.Readlink(filepath.Join(a.site(), "current"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	idx, err := parse(filepath.Join(a.site(), rev), rev)
+	if err != nil {
+		log.Printf("published content %s is unreadable, refresh to republish: %v", rev, err)
+		return nil
+	}
+	a.current.Store(idx)
+	return nil
+}
+
+// Wait blocks until background refreshes started by webhooks finish.
+func (a *Service) Wait() { a.pending.Wait() }
+
+// limit counts the bytes written into a staged tree.
+type limit struct{ left int64 }
+
+func (l *limit) copy(dst *os.Root, name string, src io.Reader, size int64) error {
+	if !fs.ValidPath(name) {
+		return fmt.Errorf("无效路径：%s", name)
+	}
+	if size > media.MaxImage || size > l.left {
+		return fmt.Errorf("文件过大：%s", name)
+	}
+	l.left -= size
+	if err := dst.MkdirAll(path.Dir(name), 0700); err != nil {
+		return err
+	}
+	f, err := dst.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(f, io.LimitReader(src, size))
+	return errors.Join(err, f.Close())
+}
+
+func wanted(name string) bool {
+	kind, _, _ := strings.Cut(name, "/")
+	for _, k := range Kinds {
+		if kind == k && !strings.Contains("/"+name+"/", "/.git/") {
+			return true
+		}
+	}
+	return false
+}
+
+// copyLocal stages Dir/content and returns a revision derived from its files.
+func copyLocal(src string, dst *os.Root) (string, error) {
+	sum := sha256.New()
+	lim := &limit{maxTree}
+	from, err := os.OpenRoot(src)
+	if err != nil {
+		return "", fmt.Errorf("内容目录不可用：%w", err)
+	}
+	defer from.Close()
+	err = fs.WalkDir(from.FS(), ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || name == "." || d.IsDir() {
+			return err
+		}
+		if !d.Type().IsRegular() || !wanted(name) {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		f, err := from.Open(name)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		fmt.Fprintf(sum, "%s\x00%d\x00", name, info.Size())
+		return lim.copy(dst, name, io.TeeReader(f, sum), info.Size())
+	})
+	return hex.EncodeToString(sum.Sum(nil)), err
+}
+
+// extract stages a git archive.
+func extract(r io.Reader, dst *os.Root) error {
+	lim := &limit{maxTree}
+	tr := tar.NewReader(r)
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if h.Typeflag != tar.TypeReg || !wanted(h.Name) {
+			continue
+		}
+		if err = lim.copy(dst, h.Name, tr, h.Size); err != nil {
+			return err
+		}
+	}
+}
+
+// fetch updates the local Git cache and stages the branch head.
+func (a *Service) fetch(cfg config.Security, expected string, dst *os.Root) (string, error) {
+	if !config.ValidRepo(cfg) {
+		return "", errors.New("仓库或分支设置无效")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	dir := filepath.Join(a.Dir, "knowledge.git")
+	git := func(args ...string) *exec.Cmd {
+		return exec.CommandContext(ctx, "git", append([]string{"--git-dir", dir}, args...)...)
+	}
+	run := func(args ...string) (string, error) {
+		out, err := git(args...).CombinedOutput()
+		if err != nil {
+			return "", fmt.Errorf("git %s：%s", args[0], strings.TrimSpace(string(out)))
+		}
+		return strings.TrimSpace(string(out)), nil
+	}
+	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+		if _, err = run("init", "--bare", "--quiet"); err != nil {
+			return "", err
+		}
+	}
+	ref := "refs/heads/" + cfg.Branch
+	if _, err := run("fetch", "--quiet", "--no-tags", "--depth=1", "git@github.com:"+cfg.Repository+".git", "+"+ref+":"+ref); err != nil {
+		return "", err
+	}
+	rev, err := run("rev-parse", ref+"^{commit}")
+	if err != nil {
+		return "", err
+	}
+	if expected != "" && rev != expected {
+		return "", fmt.Errorf("分支已前进到 %s，跳过过期的推送 %s", rev[:12], expected[:12])
+	}
+	if a.Current().Revision == rev {
+		return rev, nil
+	}
+	cmd := git("archive", "--format=tar", rev)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return "", err
+	}
+	if err = cmd.Start(); err != nil {
+		return "", err
+	}
+	err = extract(out, dst)
+	io.Copy(io.Discard, out)
+	return rev, errors.Join(err, cmd.Wait())
+}
+
+// Update stages the configured source, validates it and switches the site to
+// it. On any failure the previous tree keeps serving.
+func (a *Service) Update(expected string) error {
+	a.refresh.Lock()
+	defer a.refresh.Unlock()
+	site := a.site()
+	if err := os.MkdirAll(site, 0700); err != nil {
+		return err
+	}
+	stage, err := os.MkdirTemp(site, ".stage-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(stage)
+	dst, err := os.OpenRoot(stage)
+	if err != nil {
+		return err
+	}
+	defer dst.Close()
+	cfg := a.Config.Get()
+	var rev string
+	if cfg.Repository == "" {
+		rev, err = copyLocal(filepath.Join(a.Dir, "content"), dst)
+	} else {
+		rev, err = a.fetch(cfg, expected, dst)
+	}
+	if err != nil || rev == a.Current().Revision {
+		return err
+	}
+	next, err := parse(stage, rev)
+	if err != nil {
+		return err
+	}
+	if len(next.Posts) == 0 && len(a.Current().Posts) > 0 {
+		return errEmpty
+	}
+	final := filepath.Join(site, rev)
+	os.RemoveAll(final)
+	if err = os.Rename(stage, final); err != nil {
+		return err
+	}
+	next.Root = final
+	link := filepath.Join(site, ".current")
+	os.Remove(link)
+	if err = os.Symlink(rev, link); err != nil {
+		return err
+	}
+	if err = os.Rename(link, filepath.Join(site, "current")); err != nil {
+		return err
+	}
+	previous := filepath.Base(a.Current().Root)
+	a.current.Store(next)
+	// Keep the previous tree for requests still reading it.
+	entries, _ := os.ReadDir(site)
+	for _, e := range entries {
+		if name := e.Name(); name != rev && name != previous && name != "current" {
+			os.RemoveAll(filepath.Join(site, name))
+		}
+	}
+	return nil
+}
+
+func (a *Service) Hook(w http.ResponseWriter, r *http.Request) {
+	cfg := a.Config.Get()
+	b, e := io.ReadAll(r.Body)
+	if e != nil || cfg.Webhook == "" {
+		httpx.Fail(w, 403)
+		return
+	}
+	mac := hmac.New(sha256.New, []byte(cfg.Webhook))
+	mac.Write(b)
+	if !auth.Equal("sha256="+hex.EncodeToString(mac.Sum(nil)), r.Header.Get("X-Hub-Signature-256")) {
+		httpx.Fail(w, 403)
+		return
+	}
+	var p struct {
+		Ref, After string
+		Repository struct {
+			Full string `json:"full_name"`
+		}
+	}
+	if json.Unmarshal(b, &p) != nil || p.Repository.Full != cfg.Repository {
+		httpx.Fail(w, 400)
+		return
+	}
+	event := r.Header.Get("X-GitHub-Event")
+	if event == "ping" {
+		httpx.Reply(w, 200, true)
+		return
+	}
+	if event != "push" || p.Ref != "refs/heads/"+cfg.Branch || !commitRE.MatchString(p.After) {
+		httpx.Fail(w, 400)
+		return
+	}
+	if a.Current().Revision == p.After {
+		httpx.Reply(w, 200, true)
+		return
+	}
+	// GitHub gives up after ten seconds; publish in the background.
+	a.pending.Go(func() {
+		if err := a.Update(p.After); err != nil {
+			log.Printf("refresh %s failed: %v", p.After[:12], err)
+		}
+	})
+	httpx.Reply(w, 202, true)
+}
+
+func (a *Service) Reload(w http.ResponseWriter, r *http.Request) {
+	if !a.Auth.Authorize(w, r, "refresh") {
+		return
+	}
+	if err := a.Update(""); err != nil {
+		httpx.Reply(w, 409, err.Error())
+		return
+	}
+	httpx.Reply(w, 200, httpx.Object{"revision": a.Current().Revision, "count": len(a.Current().Posts)})
+}

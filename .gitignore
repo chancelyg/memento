@@ -1,0 +1,21 @@
+# Local builds and checks
+/target/
+/memento
+/memento-linux-*
+/coverage.out
+*.test
+__pycache__/
+*.pyc
+
+# Private runtime state, imports and credentials
+/data/
+*.sqlite*
+*.db
+*.db-*
+*.log
+.env
+.env.*
+*.pem
+*.key
+/.claude/
+/.worktrees/

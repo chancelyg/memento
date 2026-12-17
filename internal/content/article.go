@@ -1,0 +1,283 @@
+package content
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"html/template"
+	"io"
+	"io/fs"
+	"net/url"
+	"os"
+	"path"
+	"regexp"
+	"sort"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/extension"
+	"github.com/yuin/goldmark/text"
+	"golang.org/x/crypto/bcrypt"
+	"gopkg.in/yaml.v3"
+
+	"github.com/chancelyg/memento/internal/httpx"
+	"github.com/chancelyg/memento/internal/media"
+)
+
+// Kinds are the content directories, in the order they are read.
+var Kinds = []string{"posts", "notes", "refs", "pages"}
+
+const maxArticle = 4 << 20
+
+// Article is one published Markdown file. Only the rendered text is kept in
+// memory; images stay on disk in the published tree.
+type Article struct {
+	Title      string   `yaml:"title"`
+	Slug       string   `yaml:"slug"`
+	Date       string   `yaml:"date"`
+	Updated    string   `yaml:"update_date"`
+	Summary    string   `yaml:"summary"`
+	Categories []string `yaml:"categories"`
+	Pinned     bool     `yaml:"pinned"`
+	Column     bool     `yaml:"column"`
+	Default    bool     `yaml:"default"`
+	Cover      string   `yaml:"cover"`
+	Copy       bool     `yaml:"copy_markdown"`
+	Draft      bool     `yaml:"draft"`
+	Password   string   `yaml:"password_hash"`
+
+	Kind  string        `yaml:"-"`
+	File  string        `yaml:"-"` // path inside the published tree
+	Body  string        `yaml:"-"`
+	HTML  template.HTML `yaml:"-"`
+	TOC   []heading     `yaml:"-"`
+	Image string        `yaml:"-"` // cover: absolute URL or media path
+	// Files maps each image the article references to its ETag. Only these
+	// files are served for the article.
+	Files map[string]string `yaml:"-"`
+}
+
+type heading struct {
+	ID, Text string
+	Level    int
+}
+
+func (p *Article) URL() string { return "/p/" + p.Slug }
+
+// MediaURL is the address of a file inside the published tree.
+func (p *Article) MediaURL(file string) string {
+	return "/media/" + p.Slug + "/" + (&url.URL{Path: file}).EscapedPath()
+}
+
+func (p *Article) Topic() string {
+	if len(p.Categories) > 0 {
+		return p.Categories[0]
+	}
+	return "其他"
+}
+
+type Index struct {
+	Posts    []*Article
+	BySlug   map[string]*Article
+	Root     string // published tree on disk
+	Revision string
+}
+
+var (
+	frontMatter = regexp.MustCompile(`\A---\r?\n((?s:.*?)\r?\n)?---\r?\n`)
+	slugRE      = regexp.MustCompile(`^[\pL\pN][\pL\pN_.-]{0,159}$`)
+	md          = goldmark.New(goldmark.WithExtensions(extension.GFM))
+)
+
+// image resolves a local reference relative to the article and records it.
+func (p *Article) image(root, ref string) (string, error) {
+	file := path.Join(path.Dir(p.File), ref)
+	if !fs.ValidPath(file) || file == "." {
+		return "", fmt.Errorf("图片路径越界：%s", ref)
+	}
+	if _, ok := p.Files[file]; ok {
+		return p.MediaURL(file), nil
+	}
+	f, err := os.OpenInRoot(root, file)
+	if err != nil {
+		return "", fmt.Errorf("找不到图片：%s", ref)
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, media.MaxImage+1))
+	if err != nil || media.Raster(b) == "" {
+		return "", fmt.Errorf("不是可用的图片（最大 10 MiB）：%s", ref)
+	}
+	sum := sha256.Sum256(b)
+	p.Files[file] = `"` + hex.EncodeToString(sum[:16]) + `"`
+	return p.MediaURL(file), nil
+}
+
+func local(u *url.URL) bool { return !u.IsAbs() && u.Host == "" && !strings.HasPrefix(u.Path, "/") }
+
+func (p *Article) render(root string) error {
+	src := []byte(p.Body)
+	doc := md.Parser().Parse(text.NewReader(src))
+	var remote []*ast.Image
+	err := ast.Walk(doc, func(n ast.Node, enter bool) (ast.WalkStatus, error) {
+		if !enter {
+			return ast.WalkContinue, nil
+		}
+		switch node := n.(type) {
+		case *ast.Paragraph:
+			if p.Summary == "" {
+				words := []rune(strings.Join(strings.Fields(string(node.Text(src))), " "))
+				p.Summary = string(words[:min(len(words), 140)])
+			}
+		case *ast.Heading:
+			if p.Kind == "notes" {
+				break
+			}
+			id := fmt.Sprintf("section-%d", len(p.TOC)+1)
+			node.SetAttributeString("id", []byte(id))
+			p.TOC = append(p.TOC, heading{id, string(node.Text(src)), node.Level})
+		case *ast.Image:
+			u, err := url.Parse(string(node.Destination))
+			if err != nil {
+				return ast.WalkStop, fmt.Errorf("图片地址无效：%s", node.Destination)
+			}
+			if u.IsAbs() {
+				if u.Scheme != "https" || p.Password != "" {
+					return ast.WalkStop, fmt.Errorf("只允许本地图片或公开文章中的 HTTPS 图片：%s", node.Destination)
+				}
+				// Remote images become links, never implicit outbound requests.
+				remote = append(remote, node)
+				return ast.WalkSkipChildren, nil
+			}
+			if !local(u) {
+				return ast.WalkContinue, nil
+			}
+			dest, err := p.image(root, u.Path)
+			if err != nil {
+				return ast.WalkStop, err
+			}
+			node.Destination = []byte(dest)
+		}
+		return ast.WalkContinue, nil
+	})
+	if err != nil {
+		return err
+	}
+	for _, img := range remote {
+		label := strings.TrimSpace(string(img.Text(src)))
+		if label == "" {
+			label = "外部图片"
+		}
+		link := ast.NewLink()
+		link.Destination = img.Destination
+		link.AppendChild(link, ast.NewString([]byte(label+" ↗")))
+		img.Parent().ReplaceChild(img.Parent(), img, link)
+	}
+	var buf bytes.Buffer
+	if err = md.Renderer().Render(&buf, src, doc); err != nil {
+		return err
+	}
+	p.HTML = template.HTML(highlight(buf.String()))
+	return nil
+}
+
+// read parses one Markdown file. It returns nil for drafts.
+func read(root, file, kind string) (*Article, error) {
+	f, err := os.OpenInRoot(root, file)
+	if err != nil {
+		return nil, err
+	}
+	b, err := io.ReadAll(io.LimitReader(f, maxArticle+1))
+	f.Close()
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > maxArticle || !utf8.Valid(b) {
+		return nil, errors.New("文件超过 4 MiB 或不是 UTF-8")
+	}
+	m := frontMatter.FindSubmatchIndex(b)
+	if m == nil {
+		return nil, errors.New("缺少以 --- 包围的文章头")
+	}
+	p := &Article{Kind: kind, File: file, Body: string(b[m[1]:]), Files: map[string]string{}}
+	if m[2] >= 0 {
+		d := yaml.NewDecoder(bytes.NewReader(b[m[2]:m[3]]))
+		// Unknown fields fail loudly, so a misspelled password_hash or draft
+		// can never publish an article by accident.
+		d.KnownFields(true)
+		if err = d.Decode(p); err != nil && err != io.EOF {
+			return nil, fmt.Errorf("文章头无效：%v", err)
+		}
+	}
+	if p.Draft {
+		return nil, nil
+	}
+	switch {
+	case !slugRE.MatchString(p.Slug):
+		return nil, errors.New("slug 为空或含有不允许的字符")
+	case strings.TrimSpace(p.Title) == "":
+		return nil, errors.New("缺少 title")
+	case !httpx.Date(p.Date) || p.Updated != "" && !httpx.Date(p.Updated):
+		return nil, errors.New("日期应为 YYYY-MM-DD")
+	}
+	if p.Password != "" {
+		cost, err := bcrypt.Cost([]byte(p.Password))
+		if err != nil || cost < 10 || cost > 15 || len(p.Password) != 60 {
+			return nil, errors.New("password_hash 不是有效的 bcrypt 哈希")
+		}
+	}
+	if err = p.render(root); err != nil {
+		return nil, err
+	}
+	if p.Cover != "" {
+		if httpx.WebURL(p.Cover) {
+			p.Image = p.Cover
+		} else if p.Image, err = p.image(root, p.Cover); err != nil {
+			return nil, err
+		}
+	}
+	return p, nil
+}
+
+// parse reads a published tree.
+func parse(root, rev string) (*Index, error) {
+	idx := &Index{Root: root, Revision: rev, BySlug: map[string]*Article{}}
+	for _, kind := range Kinds {
+		entries, err := os.ReadDir(path.Join(root, kind))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range entries {
+			if !e.Type().IsRegular() || !strings.HasSuffix(e.Name(), ".md") {
+				continue
+			}
+			file := kind + "/" + e.Name()
+			p, err := read(root, file, kind)
+			if err != nil {
+				return nil, fmt.Errorf("%s：%w", file, err)
+			}
+			if p == nil {
+				continue
+			}
+			if other := idx.BySlug[p.Slug]; other != nil {
+				return nil, fmt.Errorf("%s：slug %s 与 %s 重复", file, p.Slug, other.File)
+			}
+			idx.BySlug[p.Slug] = p
+			idx.Posts = append(idx.Posts, p)
+		}
+	}
+	sort.Slice(idx.Posts, func(i, j int) bool {
+		x, y := idx.Posts[i], idx.Posts[j]
+		if x.Date == y.Date {
+			return x.Slug < y.Slug
+		}
+		return x.Date > y.Date
+	})
+	return idx, nil
+}
