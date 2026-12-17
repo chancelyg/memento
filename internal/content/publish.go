@@ -29,8 +29,9 @@ import (
 	"github.com/chancelyg/memento/internal/media"
 )
 
-// Published trees live in Dir/site/<revision>; Dir/site/current links to the
-// live one. The database never stores article content.
+// Published trees live in Dir/site/<revision>; the file Dir/site/current names
+// the live one. A plain file, not a symlink, so it works on every platform.
+// The database never stores article content.
 type Service struct {
 	Auth    *auth.Service
 	Config  *config.Store
@@ -56,12 +57,14 @@ func (a *Service) site() string { return filepath.Join(a.Dir, "site") }
 // the site empty until the next refresh instead of refusing to start.
 func (a *Service) Load() error {
 	a.current.Store(&Index{BySlug: map[string]*Article{}})
-	rev, err := os.Readlink(filepath.Join(a.site(), "current"))
+	b, err := os.ReadFile(filepath.Join(a.site(), "current"))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	if err != nil {
-		return err
+	rev := strings.TrimSpace(string(b))
+	if err != nil || rev == "" || rev != filepath.Base(rev) || strings.HasPrefix(rev, ".") {
+		log.Printf("site/current is unreadable, refresh to republish: %v", err)
+		return nil
 	}
 	idx, err := parse(filepath.Join(a.site(), rev), rev)
 	if err != nil {
@@ -251,12 +254,11 @@ func (a *Service) Update(expected string) error {
 		return err
 	}
 	next.Root = final
-	link := filepath.Join(site, ".current")
-	os.Remove(link)
-	if err = os.Symlink(rev, link); err != nil {
+	pointer := filepath.Join(site, ".current")
+	if err = os.WriteFile(pointer, []byte(rev+"\n"), 0600); err != nil {
 		return err
 	}
-	if err = os.Rename(link, filepath.Join(site, "current")); err != nil {
+	if err = os.Rename(pointer, filepath.Join(site, "current")); err != nil {
 		return err
 	}
 	previous := filepath.Base(a.Current().Root)

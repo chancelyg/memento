@@ -164,11 +164,12 @@ pages/关于.md
 
 ### 首次启动
 
-从 [Releases](https://github.com/chancelyg/memento/releases) 下载对应架构的程序和 `SHA256SUMS`，校验后安装：
+从 [Releases](https://github.com/chancelyg/memento/releases) 下载对应系统和架构的压缩包，用同一页的 `checksums.txt` 校验后安装。提供 Linux（amd64、arm64、armv7、386、riscv64、loong64）、macOS、Windows 和 FreeBSD 版本，压缩包里附带 systemd 与 Nginx 示例：
 
 ```bash
-sha256sum -c --ignore-missing SHA256SUMS
-sudo install -m 0755 memento-linux-amd64 /usr/local/bin/memento
+sha256sum -c --ignore-missing memento_*_checksums.txt
+tar xzf memento_*_linux_amd64.tar.gz
+sudo install -m 0755 memento_*_linux_amd64/memento /usr/local/bin/memento
 memento version
 ```
 
@@ -195,18 +196,7 @@ sudo journalctl -u memento | grep -A1 Administrator
 
 ### 升级
 
-程序打开数据库时自动升级表结构：先在数据目录另存一份 `memento.db.v<旧版本>-<时间>.bak`，再在一个事务里迁移，失败则保持原样。旧程序拒绝打开升级过的数据库，回到旧版本时要同时换回这份备份。
-
-手动升级就是停服务、替换程序、启动。想自动升级，安装[更新脚本](deploy/memento-update.sh)和定时器，它每天检查一次最新正式版：
-
-```bash
-sudo install -m 0755 deploy/memento-update.sh /usr/local/sbin/memento-update
-sudo cp deploy/memento-update.service deploy/memento-update.timer /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now memento-update.timer
-```
-
-脚本下载新版并核对校验和，停服务后把程序和数据库另存到 `/var/backups/memento/`（保留最近 3 份），换上新程序启动。30 秒内 `/api/health` 不通过就换回旧程序和数据库。监听地址或路径与示例不同时，在 `/etc/default/memento-update` 中设置 `HEALTH`、`BIN`、`DATA` 等变量。预发布版本不会自动安装。立即检查一次：`sudo systemctl start memento-update`，结果见 `journalctl -u memento-update`。
+停服务，按上文换上新版程序，再启动。程序打开数据库时自动升级表结构：先在数据目录另存一份 `memento.db.v<旧版本>-<时间>.bak`，再在一个事务里迁移，失败则保持原样。旧程序拒绝打开升级过的数据库，回到旧版本时要同时换回这份备份。
 
 ### 用私有 Git 仓库发布
 

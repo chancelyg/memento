@@ -44,26 +44,10 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - name: Build
-        run: |
-          for arch in amd64 arm64; do
-            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath \
-              -ldflags="-s -w -X github.com/chancelyg/memento/internal/app.Version=$GITHUB_REF_NAME" \
-              -o "memento-linux-$arch" ./cmd/memento
-          done
-          test "$(./memento-linux-amd64 version)" = "$GITHUB_REF_NAME"
-          sha256sum memento-linux-* > SHA256SUMS
-      - name: Publish
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: release --clean
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # Notes cover changes since the previous tag in this history only.
-          previous=$(git tag --merged HEAD --list 'v*' --sort=-v:refname | grep -vxF "$GITHUB_REF_NAME" | head -1 || true)
-          flags=(--verify-tag --title "$GITHUB_REF_NAME")
-          case "$GITHUB_REF_NAME" in *-*) flags+=(--prerelease) ;; esac
-          if [ -n "$previous" ]; then
-            flags+=(--generate-notes --notes-start-tag "$previous")
-          else
-            flags+=(--notes "首个版本。安装与升级见 README。")
-          fi
-          gh release create "$GITHUB_REF_NAME" "${flags[@]}" memento-linux-* SHA256SUMS
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

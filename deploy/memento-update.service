@@ -1,9 +1,0 @@
-[Unit]
-Description=Install the latest Memento release
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=oneshot
-EnvironmentFile=-/etc/default/memento-update
-ExecStart=/usr/local/sbin/memento-update

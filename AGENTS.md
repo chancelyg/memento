@@ -23,7 +23,7 @@
 | `internal/content` | 文章解析、发布、阅读许可、Webhook |
 | `internal/diary`、`internal/favorite`、`internal/comment`、`internal/setting` | 日记、收藏、留言、站点设置 |
 | `internal/database` | SQLite 打开与建库脚本 |
-| `deploy` | systemd、Nginx 与自动更新示例 |
+| `deploy` | systemd 与 Nginx 示例 |
 | `scripts` | 外部客户端示例 |
 | `tests` | 前端资源检查 |
 

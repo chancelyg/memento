@@ -1,7 +1,7 @@
 # Local builds and checks
 /target/
 /memento
-/memento-linux-*
+/dist/
 /coverage.out
 *.test
 __pycache__/
