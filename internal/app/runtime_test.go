@@ -145,13 +145,13 @@ func TestRuntimeSettings(t *testing.T) {
 		`{"origin":"ftp://x","zone":"UTC","ttl":7,"repository":"","branch":""}`,
 		`{"origin":"","zone":"Mars/Base","ttl":7,"repository":"","branch":""}`,
 		`{"origin":"","zone":"UTC","ttl":0,"repository":"","branch":""}`,
-		`{"origin":"","zone":"UTC","ttl":7,"repository":"bad repo","branch":""}`,
+		`{"origin":"","zone":"UTC","ttl":7,"repository":"owner/notes","branch":""}`,
 	} {
 		if put(bad).Code != 400 {
 			t.Fatal("accepted", bad)
 		}
 	}
-	res := put(`{"origin":"https://blog.example/","zone":"Pacific/Kiritimati","ttl":30,"repository":"owner/notes","branch":""}`)
+	res := put(`{"origin":"https://blog.example/","zone":"Pacific/Kiritimati","ttl":30,"repository":"https://git.example/owner/notes.git","branch":""}`)
 	webhook := field(res.Body.String(), "webhook")
 	cfg := c.cfg()
 	if res.Code != 200 || cfg.Origin != "https://blog.example" || cfg.TTL != 30 || cfg.Branch != "main" || cfg.Webhook != webhook || len(webhook) != 64 {
@@ -163,7 +163,7 @@ func TestRuntimeSettings(t *testing.T) {
 	if !strings.Contains(c.expect("GET", "/rss.xml", "", 200), "https://blog.example/") {
 		t.Fatal("site address not used")
 	}
-	if strings.Contains(put(`{"origin":"","zone":"UTC","ttl":7,"repository":"owner/notes","branch":"dev"}`).Body.String(), "webhook") || c.cfg().Webhook != webhook {
+	if strings.Contains(put(`{"origin":"","zone":"UTC","ttl":7,"repository":"https://git.example/owner/notes.git","branch":"dev"}`).Body.String(), "webhook") || c.cfg().Webhook != webhook {
 		t.Fatal("same repository rotated the webhook")
 	}
 	if field(c.expect("POST", "/private/settings/webhook", "", 200), "webhook") == webhook {
@@ -271,5 +271,55 @@ func TestSecretBackfillAndReset(t *testing.T) {
 	httpx.Check(a.DB.QueryRow("SELECT count(*) FROM sessions").Scan(&sessions))
 	if sessions != 0 {
 		t.Fatal("sessions kept")
+	}
+}
+
+func TestDeployKey(t *testing.T) {
+	c := setup(t)
+	c.login()
+	const path = "/private/settings/deploy-key"
+	if field(c.expect("GET", "/private/settings/runtime", "", 200), "deploy_key") != "" {
+		t.Fatal("key before setup")
+	}
+	c.expect("PUT", path, `{"key":"not a key"}`, 400)
+	public := field(c.expect("POST", path, "", 200), "deploy_key")
+	if !strings.HasPrefix(public, "ssh-ed25519 ") || c.cfg().DeployKey == "" {
+		t.Fatal("generated key", public)
+	}
+	private := c.cfg().DeployKey
+	// html/template writes "+" as "&#43;".
+	shown := map[string]string{
+		c.expect("GET", "/private/settings/runtime", "", 200): strings.Fields(public)[1],
+		c.expect("GET", "/admin", "", 200):                    strings.ReplaceAll(strings.Fields(public)[1], "+", "&#43;"),
+	}
+	for body, want := range shown {
+		if strings.Contains(body, strings.Split(private, "\n")[1]) || !strings.Contains(body, want) {
+			t.Fatal("private key exposed or public key missing")
+		}
+	}
+	c.expect("DELETE", path, "", 200)
+	if c.cfg().DeployKey != "" {
+		t.Fatal("not deleted")
+	}
+	if field(c.expect("PUT", path, httpx.Marshal(httpx.Object{"key": private}), 200), "deploy_key") != public {
+		t.Fatal("pasted key")
+	}
+}
+
+func TestRepositoryURLs(t *testing.T) {
+	for url, name := range map[string]string{
+		"https://github.com/owner/repo.git":         "owner/repo",
+		"https://git.example:8443/group/repo":       "group/repo",
+		"git@github.com:owner/repo.git":             "owner/repo",
+		"ssh://git@git.example:2222/owner/repo.git": "owner/repo",
+	} {
+		if !config.ValidRepo(config.Security{Repository: url, Branch: "main"}) || config.RepoName(url) != name {
+			t.Error("rejected", url)
+		}
+	}
+	for _, url := range []string{"owner/repo", "file:///tmp/repo", "ext::sh -c id", "http://github.com/o/r", "https://user:token@github.com/o/r", "-oProxyCommand=x@h:p", "git@-h:o/r", "https://github.com/o/r?x=1", "/srv/repo.git"} {
+		if config.ValidRepo(config.Security{Repository: url, Branch: "main"}) {
+			t.Error("accepted", url)
+		}
 	}
 }

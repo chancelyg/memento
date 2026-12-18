@@ -162,6 +162,9 @@ func extract(r io.Reader, dst *os.Root) error {
 	}
 }
 
+// quote makes s a single word for the shell that runs GIT_SSH_COMMAND.
+func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+
 // fetch updates the local Git cache and stages the branch head.
 func (a *Service) fetch(cfg config.Security, expected string, dst *os.Root) (string, error) {
 	if !config.ValidRepo(cfg) {
@@ -170,8 +173,31 @@ func (a *Service) fetch(cfg config.Security, expected string, dst *os.Root) (str
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	dir := filepath.Join(a.Dir, "knowledge.git")
+	// Never wait for a password prompt; a missing credential is an error.
+	env := append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	// A crash may have left a key file behind; refreshes are serialised.
+	stale, _ := filepath.Glob(filepath.Join(a.Dir, ".deploy-key-*"))
+	for _, f := range stale {
+		os.Remove(f)
+	}
+	if cfg.DeployKey != "" && config.SSHRepo(cfg.Repository) {
+		key, err := os.CreateTemp(a.Dir, ".deploy-key-")
+		if err != nil {
+			return "", err
+		}
+		defer os.Remove(key.Name())
+		_, err = key.WriteString(strings.TrimSpace(cfg.DeployKey) + "\n")
+		if err = errors.Join(err, key.Close()); err != nil {
+			return "", err
+		}
+		// The first connection records the host key; later ones must match it.
+		hosts := filepath.Join(a.Dir, "known_hosts")
+		env = append(env, "GIT_SSH_COMMAND=ssh -F "+quote(os.DevNull)+" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="+quote(hosts)+" -i "+quote(key.Name()))
+	}
 	git := func(args ...string) *exec.Cmd {
-		return exec.CommandContext(ctx, "git", append([]string{"--git-dir", dir}, args...)...)
+		cmd := exec.CommandContext(ctx, "git", append([]string{"--git-dir", dir}, args...)...)
+		cmd.Env = env
+		return cmd
 	}
 	run := func(args ...string) (string, error) {
 		out, err := git(args...).CombinedOutput()
@@ -186,7 +212,7 @@ func (a *Service) fetch(cfg config.Security, expected string, dst *os.Root) (str
 		}
 	}
 	ref := "refs/heads/" + cfg.Branch
-	if _, err := run("fetch", "--quiet", "--no-tags", "--depth=1", "git@github.com:"+cfg.Repository+".git", "+"+ref+":"+ref); err != nil {
+	if _, err := run("fetch", "--quiet", "--no-tags", "--depth=1", cfg.Repository, "+"+ref+":"+ref); err != nil {
 		return "", err
 	}
 	rev, err := run("rev-parse", ref+"^{commit}")
@@ -292,7 +318,7 @@ func (a *Service) Hook(w http.ResponseWriter, r *http.Request) {
 			Full string `json:"full_name"`
 		}
 	}
-	if json.Unmarshal(b, &p) != nil || p.Repository.Full != cfg.Repository {
+	if json.Unmarshal(b, &p) != nil || !strings.EqualFold(p.Repository.Full, config.RepoName(cfg.Repository)) {
 		httpx.Fail(w, 400)
 		return
 	}

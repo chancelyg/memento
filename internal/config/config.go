@@ -1,11 +1,13 @@
 package config
 
 import (
+	"crypto/ed25519"
 	"crypto/rand"
 	"database/sql"
 	"encoding/base32"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"net/url"
 	"regexp"
@@ -16,6 +18,7 @@ import (
 	_ "time/tzdata"
 
 	"golang.org/x/crypto/bcrypt"
+	"golang.org/x/crypto/ssh"
 )
 
 // Security is stored as JSON in config.security. Field names are the JSON keys
@@ -24,7 +27,11 @@ type Security struct {
 	Origin, Username, Hash, TOTP, Zone string
 	TTL                                int
 	Keys                               map[string]string
-	Repository, Branch, Webhook        string
+	// Repository is a clone URL: https://, ssh:// or user@host:path.
+	Repository, Branch, Webhook string
+	// DeployKey is an unencrypted OpenSSH private key for SSH repositories.
+	// It is never sent back to a browser; only its public half is shown.
+	DeployKey string
 	// Secret signs reading permits. It is independent of TOTP, which is optional.
 	Secret string
 	// MustChangePassword limits the session to changing the password.
@@ -76,6 +83,11 @@ func Validate(c Security) error {
 	if c.Repository != "" && (!ValidRepo(c) || len(c.Webhook) < 32) {
 		return errors.New("invalid repository configuration")
 	}
+	if c.DeployKey != "" {
+		if _, err := PublicKey(c.DeployKey); err != nil {
+			return err
+		}
+	}
 	if c.Zone == "" {
 		return errors.New("invalid diary timezone")
 	}
@@ -85,8 +97,67 @@ func Validate(c Security) error {
 	return nil
 }
 
+var (
+	httpsRepo = regexp.MustCompile(`^https://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?/[A-Za-z0-9._~/-]+$`)
+	sshRepo   = regexp.MustCompile(`^ssh://([A-Za-z0-9][A-Za-z0-9._-]*@)?[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?/[A-Za-z0-9._~/-]+$`)
+	scpRepo   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9.-]*:[A-Za-z0-9._~][A-Za-z0-9._~/-]*$`)
+	branchRE  = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$`)
+)
+
+// ValidRepo accepts HTTPS and SSH clone URLs without embedded credentials,
+// so no other Git transport (file, ext) can be reached from the settings.
 func ValidRepo(c Security) bool {
-	return regexp.MustCompile(`^[a-zA-Z0-9_-]+/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$`).MatchString(c.Repository) && regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$`).MatchString(c.Branch)
+	return (httpsRepo.MatchString(c.Repository) || SSHRepo(c.Repository)) && branchRE.MatchString(c.Branch)
+}
+
+// SSHRepo reports whether url is fetched over SSH.
+func SSHRepo(url string) bool { return sshRepo.MatchString(url) || scpRepo.MatchString(url) }
+
+// RepoName returns "owner/name" from the last two path segments, the form
+// webhook payloads use as repository.full_name.
+func RepoName(url string) string {
+	if i := strings.Index(url, "://"); i >= 0 {
+		url = url[i+3:]
+		url = url[strings.Index(url, "/")+1:]
+	} else if i = strings.Index(url, ":"); i >= 0 {
+		url = url[i+1:]
+	}
+	parts := strings.Split(strings.Trim(strings.TrimSuffix(url, ".git"), "/"), "/")
+	if len(parts) < 2 {
+		return ""
+	}
+	return parts[len(parts)-2] + "/" + parts[len(parts)-1]
+}
+
+// PublicKey checks a deploy key and returns its public half in
+// authorized_keys form. Passphrase-protected keys are refused because the
+// service has nobody to type the passphrase.
+func PublicKey(private string) (string, error) {
+	if len(private) > 16<<10 {
+		return "", errors.New("部署密钥过长")
+	}
+	signer, err := ssh.ParsePrivateKey([]byte(private))
+	var protected *ssh.PassphraseMissingError
+	if errors.As(err, &protected) {
+		return "", errors.New("部署密钥不能设置口令")
+	}
+	if err != nil {
+		return "", errors.New("无法识别的 SSH 私钥")
+	}
+	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey()))) + " memento", nil
+}
+
+// NewDeployKey returns a fresh Ed25519 private key in OpenSSH format.
+func NewDeployKey() string {
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		panic(err)
+	}
+	block, err := ssh.MarshalPrivateKey(key, "memento")
+	if err != nil {
+		panic(err)
+	}
+	return string(pem.EncodeToMemory(block))
 }
 
 type snapshot struct {

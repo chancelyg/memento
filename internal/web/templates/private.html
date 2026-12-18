@@ -180,10 +180,16 @@
 <small>用于 RSS、站点地图和分享链接中的绝对地址。留空时按访问地址生成。</small>
 <div class="profile-pair"><label class="field">日记时区<input class="input" name="zone" required value="{{.Runtime.Zone}}" placeholder="Asia/Shanghai"></label><label class="field">登录有效天数<input class="input" name="ttl" type="number" min="1" max="365" required value="{{.Runtime.TTL}}"></label></div>
 <h2>内容来源</h2>
-<label class="field">GitHub 仓库<input class="input" name="repository" value="{{.Runtime.Repository}}" placeholder="留空则使用数据目录下的 content/"></label>
+<label class="field">仓库地址<input class="input" name="repository" value="{{.Runtime.Repository}}" placeholder="留空则使用数据目录下的 content/"></label>
+<small>支持 https://… 和 git@host:owner/repo.git、ssh://… 两种 SSH 写法。私有仓库用 SSH 地址并设置下方的部署密钥。</small>
 <label class="field">分支<input class="input" name="branch" value="{{.Runtime.Branch}}" placeholder="main"></label>
 <small>更换仓库会生成新的 Webhook 密钥，只显示一次。Webhook 地址为站点地址加 /hooks/github。</small>
 <div class="row-actions"><button class="btn">保存运行设置</button>{{if .Runtime.Webhook}}<button class="btn" type="button" id="webhook" data-variant="outline">重新生成 Webhook 密钥</button>{{end}}</div><output></output></form>
+<form method="post" id="deploy-key" class="fieldset"><h2>SSH 部署密钥</h2>
+{{if .Runtime.DeployKey}}<small>已设置。把下面的公钥添加为仓库的只读部署密钥：</small><pre class="scrollbar scrollbar-thin"><code>{{.Runtime.DeployKey}}</code></pre>{{else}}<small>未设置时使用服务账号自己的 SSH 配置。</small>{{end}}
+<label class="field">粘贴私钥<textarea class="textarea" name="key" rows="4" required autocomplete="off" spellcheck="false" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea></label>
+<small>私钥不能带口令，保存后不再显示。也可以让服务器生成一把，只需复制公钥。首次连接会记录主机指纹，之后必须一致。</small>
+<div class="row-actions"><button class="btn">保存私钥</button><button class="btn" type="button" id="deploy-key-new" data-variant="outline">生成新密钥</button>{{if .Runtime.DeployKey}}<button class="btn" type="button" id="deploy-key-delete" data-variant="destructive">删除</button>{{end}}</div><output></output></form>
 <section class="stack" id="keys"><h2>API 密钥</h2><small>每个用途一把，只给工具它需要的那一把。新密钥只显示一次。</small>
 {{range .Runtime.Keys}}<div class="paired"><span>{{.Label}} · {{if .Set}}已生成{{else}}未生成{{end}}</span><div class="row-actions"><button class="btn" type="button" data-variant="outline" data-key="{{.Scope}}">{{if .Set}}轮换{{else}}生成{{end}}</button>{{if .Set}}<button class="btn" type="button" data-variant="destructive" data-revoke="{{.Scope}}">停用</button>{{end}}</div></div>{{end}}
 <output aria-live="polite"></output></section></section>

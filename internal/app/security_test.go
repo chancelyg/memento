@@ -102,7 +102,9 @@ func TestProtectedMediaAndSnapshot(t *testing.T) {
 
 func TestHook(t *testing.T) {
 	c := setup(t)
-	c.set(func(s *config.Security) { s.Webhook, s.Repository, s.Branch = auth.Token(), "test/blog", "main" })
+	c.set(func(s *config.Security) {
+		s.Webhook, s.Repository, s.Branch = auth.Token(), "ssh://git@git.example:2222/test/blog.git", "main"
+	})
 	body := `{"ref":"refs/heads/other","repository":{"full_name":"test/blog"}}`
 	c.expect("POST", "/hooks/github", body, 403)
 	mac := hmac.New(sha256.New, []byte(c.cfg().Webhook))

@@ -109,6 +109,9 @@ func (a *Server) Router() http.Handler {
 	r.Get("/private/settings/runtime", a.Settings.Runtime)
 	r.Put("/private/settings/runtime", a.Settings.Runtime)
 	r.Post("/private/settings/webhook", a.Settings.Runtime)
+	for _, m := range []string{"PUT", "POST", "DELETE"} {
+		r.MethodFunc(m, "/private/settings/deploy-key", a.Settings.Runtime)
+	}
 	r.Get("/api/favorites/{id}/image", a.Favorites.Poster)
 	r.Post("/api/favorites/{id}/image", a.Favorites.Upload)
 	r.Post("/private/diaries", journal.Handle)

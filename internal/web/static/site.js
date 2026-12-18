@@ -141,6 +141,20 @@ if ($('#webhook')) $('#webhook').onclick = () => act(async () => {
   if (!confirm('生成新的 Webhook 密钥？旧密钥立即失效，需要同步修改 GitHub 的设置。')) return;
   once($('#runtime output'), 'Webhook 密钥', (await request('/private/settings/webhook', 'POST')).webhook);
 });
+submit('#deploy-key', async (_, data) => {
+  await request('/private/settings/deploy-key', 'PUT', { key: data.key });
+  location.reload();
+});
+if ($('#deploy-key-new')) $('#deploy-key-new').onclick = () => act(async () => {
+  if ($('#deploy-key-delete') && !confirm('生成新密钥？旧公钥将不再可用，需要在仓库里换成新的。')) return;
+  await request('/private/settings/deploy-key', 'POST');
+  location.reload();
+});
+if ($('#deploy-key-delete')) $('#deploy-key-delete').onclick = () => act(async () => {
+  if (!confirm('删除部署密钥？SSH 仓库将改用服务账号自己的 SSH 配置。')) return;
+  await request('/private/settings/deploy-key', 'DELETE');
+  location.reload();
+});
 for (const el of all('[data-key]')) el.onclick = () => act(async () => {
   if (el.textContent === '轮换' && !confirm('生成新密钥？旧密钥立即失效。')) return;
   const result = await request('/private/settings/keys/' + el.dataset.key, 'POST');

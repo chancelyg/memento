@@ -102,7 +102,11 @@ func TestContentPromotion(t *testing.T) {
 		run("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "test")
 		return run("rev-parse", "HEAD")
 	}
-	c.set(func(s *config.Security) { s.Webhook, s.Repository, s.Branch = auth.Token(), "example/content", "main" })
+	c.set(func(s *config.Security) {
+		s.Webhook, s.Repository, s.Branch = auth.Token(), "git@github.com:example/content.git", "main"
+	})
+	// The deploy key is written for the fetch only and removed afterwards.
+	c.set(func(s *config.Security) { s.DeployKey = config.NewDeployKey() })
 	deliver := func(rev string) int {
 		b := fmt.Sprintf(`{"repository":{"full_name":"example/content"},"ref":"refs/heads/main","after":%q}`, rev)
 		mac := hmac.New(sha256.New, []byte(c.cfg().Webhook))
@@ -138,6 +142,9 @@ func TestContentPromotion(t *testing.T) {
 	}
 	if c.a.Content.Current().BySlug["one"].Title != "Updated" {
 		t.Fatal("content")
+	}
+	if keys, _ := filepath.Glob(filepath.Join(c.a.Content.Dir, ".deploy-key-*")); len(keys) != 0 {
+		t.Fatal("deploy key left on disk")
 	}
 	entries, err := os.ReadDir(filepath.Join(c.a.Content.Dir, "site"))
 	if err != nil || len(entries) > 3 {

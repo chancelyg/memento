@@ -99,10 +99,10 @@ type view struct {
 
 // runtime is what the administration page shows of the stored configuration.
 type runtime struct {
-	Origin, Zone, Repository, Branch string
-	TTL                              int
-	Webhook                          bool
-	Keys                             []keyState
+	Origin, Zone, Repository, Branch, DeployKey string
+	TTL                                         int
+	Webhook                                     bool
+	Keys                                        []keyState
 }
 
 type keyState struct {
@@ -114,6 +114,7 @@ var keyLabels = map[string]string{"favorites": "收藏", "diaries": "日记（�
 
 func runtimeView(c config.Security) runtime {
 	v := runtime{Origin: c.Origin, Zone: c.Zone, Repository: c.Repository, Branch: c.Branch, TTL: c.TTL, Webhook: c.Webhook != ""}
+	v.DeployKey, _ = config.PublicKey(c.DeployKey)
 	for _, scope := range config.Scopes {
 		v.Keys = append(v.Keys, keyState{scope, keyLabels[scope], c.Keys[scope] != ""})
 	}

@@ -71,6 +71,23 @@ func (a *Service) Runtime(w http.ResponseWriter, r *http.Request) {
 			out["webhook"] = c.Webhook
 			return nil
 		})
+	case r.URL.Path == "/private/settings/deploy-key":
+		var req struct{ Key string }
+		if r.Method == "PUT" && !httpx.Decode(r, &req) {
+			httpx.Fail(w, 400)
+			return
+		}
+		err = a.Auth.Config.Update(func(c *config.Security, _ *sql.Tx) error {
+			switch r.Method {
+			case "PUT":
+				c.DeployKey = strings.TrimSpace(req.Key) + "\n"
+			case "POST":
+				c.DeployKey = config.NewDeployKey()
+			default:
+				c.DeployKey = ""
+			}
+			return nil
+		})
 	case strings.HasPrefix(r.URL.Path, "/private/settings/keys/"):
 		scope := chi.URLParam(r, "scope")
 		if !slices.Contains(config.Scopes, scope) || r.Method != "POST" && r.Method != "DELETE" {
@@ -104,5 +121,6 @@ func (a *Service) Runtime(w http.ResponseWriter, r *http.Request) {
 		keys[scope] = c.Keys[scope] != ""
 	}
 	out["origin"], out["zone"], out["ttl"], out["repository"], out["branch"], out["keys"] = c.Origin, c.Zone, c.TTL, c.Repository, c.Branch, keys
+	out["deploy_key"], _ = config.PublicKey(c.DeployKey)
 	httpx.Reply(w, 200, out)
 }
