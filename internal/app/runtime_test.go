@@ -97,7 +97,9 @@ func TestOptionalTOTP(t *testing.T) {
 	if field(res.Body.String(), "totp") != "false" {
 		t.Fatal("TOTP still on")
 	}
-	proposal := c.expect("POST", "/private/account/totp", "", 200)
+	// A proposal needs the current password first.
+	c.expect("POST", "/private/account/totp", `{"current":"wrong"}`, 400)
+	proposal := c.expect("POST", "/private/account/totp", `{"current":"test"}`, 200)
 	secret := field(proposal, "secret")
 	if !strings.HasPrefix(field(proposal, "qr"), "data:image/png;base64,") || !strings.HasPrefix(field(proposal, "uri"), "otpauth://totp/") {
 		t.Fatal(proposal)
@@ -115,9 +117,20 @@ func TestOptionalTOTP(t *testing.T) {
 	reset()
 	c.cookie = nil
 	c.login()
-	c.adopt(c.send("PUT", "/private/account/username", `{"current":"test","username":"writer"}`, "", ""))
-	if c.cfg().Username != "writer" || c.send("PUT", "/private/account/username", `{"current":"test","username":" "}`, "", "").Code != 400 {
+	// Verifying the password changes nothing and keeps the session.
+	c.expect("POST", "/private/account/verify", `{"current":"wrong"}`, 400)
+	c.expect("POST", "/private/account/verify", `{"current":"test"}`, 200)
+	c.expect("GET", "/private/settings/runtime", "", 200)
+	c.adopt(c.send("PUT", "/private/account/login", `{"current":"test","username":"writer","password":""}`, "", ""))
+	if c.cfg().Username != "writer" || c.send("PUT", "/private/account/login", `{"current":"test","username":" "}`, "", "").Code != 400 {
 		t.Fatal("username")
+	}
+	// A short password rejects the whole change, login name included.
+	c.expect("PUT", "/private/account/login", `{"current":"test","username":"other","password":"short"}`, 400)
+	c.adopt(c.send("PUT", "/private/account/login", `{"current":"test","username":"author","password":"a new password"}`, "", ""))
+	c.cookie = nil
+	if cfg := c.cfg(); cfg.Username != "author" || c.send("POST", "/session", `{"username":"author","password":"a new password"}`, "", "").Code != 200 {
+		t.Fatal("login change", cfg.Username)
 	}
 }
 
@@ -281,7 +294,9 @@ func TestDeployKey(t *testing.T) {
 	if field(c.expect("GET", "/private/settings/runtime", "", 200), "deploy_key") != "" {
 		t.Fatal("key before setup")
 	}
-	c.expect("PUT", path, `{"key":"not a key"}`, 400)
+	// Keys are only generated here; none can be pasted or removed.
+	c.expect("PUT", path, `{"key":"not a key"}`, 405)
+	c.expect("DELETE", path, "", 405)
 	public := field(c.expect("POST", path, "", 200), "deploy_key")
 	if !strings.HasPrefix(public, "ssh-ed25519 ") || c.cfg().DeployKey == "" {
 		t.Fatal("generated key", public)
@@ -297,12 +312,8 @@ func TestDeployKey(t *testing.T) {
 			t.Fatal("private key exposed or public key missing")
 		}
 	}
-	c.expect("DELETE", path, "", 200)
-	if c.cfg().DeployKey != "" {
-		t.Fatal("not deleted")
-	}
-	if field(c.expect("PUT", path, httpx.Marshal(httpx.Object{"key": private}), 200), "deploy_key") != public {
-		t.Fatal("pasted key")
+	if again := field(c.expect("POST", path, "", 200), "deploy_key"); again == public || c.cfg().DeployKey == private {
+		t.Fatal("key not replaced")
 	}
 }
 

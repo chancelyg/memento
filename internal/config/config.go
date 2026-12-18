@@ -28,6 +28,9 @@ type Security struct {
 	TTL                                int
 	// Repository is a clone URL: https://, ssh:// or user@host:path.
 	Repository, Branch, Webhook string
+	// Hooked is when GitHub last delivered a correctly signed webhook for
+	// this repository (Unix seconds); zero until the current secret is used.
+	Hooked int64
 	// DeployKey is an unencrypted OpenSSH private key for SSH repositories.
 	// It is never sent back to a browser; only its public half is shown.
 	DeployKey string

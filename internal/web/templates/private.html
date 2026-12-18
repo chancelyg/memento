@@ -115,7 +115,7 @@
 {{end}}
 {{define "login"}}<section class="compact stack"><h1>登录</h1>
 <form method="post" id="password" class="fieldset">
-<label class="field">用户名<input class="input" name="username" required autocomplete="username"></label>
+<label class="field">登录名<input class="input" name="username" required autocomplete="username"></label>
 <label class="field">密码<input class="input" name="password" type="password" required autocomplete="current-password"></label>
 <button class="btn">登录</button><output></output></form>
 <form method="post" id="otp" class="fieldset" hidden><label class="field">动态验证码<input class="input" name="code" inputmode="numeric" required pattern="[0-9]{6}" autocomplete="one-time-code"></label>
@@ -212,22 +212,20 @@
 <form method="post" id="refresh" class="card"><header><h3>当前版本</h3></header>
 <section><p>{{.Count}} 篇{{if .Revision}} · <code title="{{.Revision}}">{{printf "%.10s" .Revision}}</code>{{else}} · 尚未发布{{end}}</p></section>
 <footer><button class="btn">刷新内容</button><output aria-live="polite"></output></footer></form>
-<form method="post" class="card" data-runtime><header><h3>内容来源</h3></header>
+<form method="post" class="card" data-runtime><header><h3>内容来源</h3><div class="card-action">{{template "help" "source"}}</div></header>
 <section class="fieldset"><label class="field">仓库地址<input class="input" name="repository" value="{{.Runtime.Repository}}" placeholder="数据目录下的 content/"></label><label class="field">分支<input class="input" name="branch" value="{{.Runtime.Branch}}" placeholder="main"></label></section>
 <footer><button class="btn">保存</button><output aria-live="polite"></output></footer></form>
-<form method="post" id="deploy-key" class="card"><header><h3>仓库只读密钥</h3>{{if .Runtime.DeployKey}}{{if or .Runtime.SSH (not .Runtime.Repository)}}<span class="badge card-action">已设置</span>{{else}}<span class="badge card-action" data-variant="secondary">HTTPS 地址不使用</span>{{end}}{{end}}</header>
-<section class="fieldset">{{if .Runtime.DeployKey}}<label class="field">公钥<textarea class="textarea" readonly rows="3" spellcheck="false">{{.Runtime.DeployKey}}</textarea></label>{{end}}
-<label class="field">私钥<textarea class="textarea" name="key" rows="4" required autocomplete="off" spellcheck="false" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea></label></section>
-<footer><button class="btn">保存私钥</button><button class="btn" type="button" id="deploy-key-new" data-variant="outline">生成新密钥</button>{{if .Runtime.DeployKey}}<button class="btn" type="button" id="deploy-key-delete" data-variant="ghost">删除</button>{{end}}<output aria-live="polite"></output></footer></form>
-{{if .Runtime.Repository}}<div class="card"><header><h3>Webhook</h3></header>
-<section class="fieldset"><label class="field">地址<input class="input" readonly value="{{.Runtime.Hook}}"></label></section>
+<div class="card" id="deploy-key"><header><h3>仓库只读密钥</h3><div class="card-action"><div class="row-actions">{{if .Runtime.DeployKey}}{{if or .Runtime.SSH (not .Runtime.Repository)}}<span class="badge">已生成</span>{{else}}<span class="badge" data-variant="secondary">HTTPS 地址不使用</span>{{end}}{{end}}{{template "help" "deploy-key"}}</div></div></header>
+{{if .Runtime.DeployKey}}<section class="fieldset"><label class="field">公钥<textarea class="textarea" readonly rows="3" spellcheck="false">{{.Runtime.DeployKey}}</textarea></label></section>{{end}}
+<footer><button class="btn" type="button" id="deploy-key-new"{{if .Runtime.DeployKey}} data-variant="outline" data-replace{{end}}>{{if .Runtime.DeployKey}}重新生成{{else}}生成密钥{{end}}</button><output aria-live="polite"></output></footer></div>
+{{if .Runtime.Repository}}<div class="card"><header><h3>Webhook</h3><div class="card-action"><div class="row-actions">{{if .Runtime.Hooked}}<span class="connected">已连接</span>{{else}}<span class="badge" data-variant="outline">未连接</span>{{end}}{{template "help" "webhook"}}</div></div></header>
+<section class="fieldset"><label class="field">地址<input class="input" readonly value="{{.Runtime.Hook}}"></label>{{if .Runtime.Hooked}}<label class="field">最近收到<input class="input" readonly value="{{.Runtime.Hooked}}"></label>{{end}}</section>
 <footer><button class="btn" type="button" id="webhook" data-variant="outline">重新生成密钥</button><output aria-live="polite"></output></footer></div>{{end}}
-
 <form method="post" class="card" data-runtime><header><h3>PlantUML</h3></header>
 <section class="fieldset"><label class="field">服务地址<input class="input" name="plantuml" type="url" value="{{.Runtime.PlantUML}}" placeholder="https://www.plantuml.com/plantuml"></label></section>
 <footer><button class="btn">保存</button><output aria-live="polite"></output></footer></form></section>
 <section id="panel-keys" hidden class="stack settings"><h2>API 密钥</h2>
-<form method="post" id="new-key" class="card"><header><h3>新建密钥</h3></header>
+<form method="post" id="new-key" class="card"><header><h3>新建密钥</h3><div class="card-action">{{template "help" "api-key"}}</div></header>
 <section class="profile-pair"><label class="field">名称<input class="input" name="name" required maxlength="40" placeholder="读书工具"></label>
 <label class="field">有效期<select name="days">{{range .Lifetimes}}<option value="{{.}}">{{if .}}{{.}} 天{{else}}不过期{{end}}</option>{{end}}</select></label></section>
 <footer><button class="btn">生成</button><output aria-live="polite"></output></footer></form>
@@ -235,33 +233,37 @@
 {{range .Keys}}<tr><td>{{.Name}}</td><td><code>{{.Prefix}}…</code></td><td>{{.Created}}</td><td>{{if .Expired}}<span class="badge" data-variant="destructive">已过期</span>{{else if .Expires}}{{.Expires}}{{else}}不过期{{end}}</td><td><button class="btn" type="button" data-size="sm" data-variant="ghost" data-delete-key="{{.ID}}" data-name="{{.Name}}">删除</button></td></tr>{{end}}
 </tbody></table></div></div>{{end}}</section>
 <section id="panel-login" hidden class="stack settings"><h2>登录</h2>
-<form method="post" id="account-password" class="card"><header><h3>密码</h3></header>
+<form method="post" id="credentials" class="card"><header><h3>登录名与密码</h3></header>
 <section class="fieldset">
-<label class="field">当前密码<input class="input" name="current" type="password" required autocomplete="current-password"></label>
-<div class="profile-pair"><label class="field">新密码<input class="input" name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password"></label>
-<label class="field">确认新密码<input class="input" name="confirm" type="password" required minlength="8" maxlength="72" autocomplete="new-password"></label></div>
+<div class="field"><label for="credentials-current">当前密码</label><div class="inline-action"><input class="input" id="credentials-current" name="current" type="password" required autocomplete="current-password"><button class="btn" type="button" id="credentials-verify" data-variant="outline">验证</button></div></div>
+<label class="field">登录名<input class="input" name="username" required maxlength="30" value="{{.Username}}" autocomplete="username" disabled></label>
+<div class="profile-pair"><label class="field">新密码<input class="input" name="password" type="password" minlength="8" maxlength="72" autocomplete="new-password" disabled></label>
+<label class="field">确认新密码<input class="input" name="confirm" type="password" minlength="8" maxlength="72" autocomplete="new-password" disabled></label></div>
 </section>
-<footer><button class="btn">修改密码</button><output aria-live="polite"></output></footer></form>
-<form method="post" id="account-username" class="card"><header><h3>登录名</h3></header>
-<section class="fieldset">
-<div class="profile-pair"><label class="field">登录名<input class="input" name="username" required maxlength="30" value="{{.Username}}" autocomplete="username"></label>
-<label class="field">当前密码<input class="input" name="current" type="password" required autocomplete="current-password"></label></div>
-</section>
-<footer><button class="btn">修改登录名</button><output aria-live="polite"></output></footer></form>
-<div class="card"><header><h3>两步验证</h3>{{if .TOTP}}<span class="badge card-action">已开启</span>{{else}}<span class="badge card-action" data-variant="outline">未开启</span>{{end}}</header>
-{{if .TOTP}}<form method="post" id="totp-off" class="fieldset">
+<footer><button class="btn" disabled>保存</button><output aria-live="polite"></output></footer></form>
+<div class="card" id="totp"><header><h3>两步验证</h3>{{if .TOTP}}<span class="badge card-action">已开启</span>{{else}}<span class="badge card-action" data-variant="outline">未开启</span>{{end}}</header>
+{{if .TOTP}}<section class="steps" hidden><form method="post" id="totp-off" class="fieldset">
 <div class="profile-pair"><label class="field">当前密码<input class="input" name="current" type="password" required autocomplete="current-password"></label>
 <label class="field">验证码<input class="input" name="code" inputmode="numeric" required pattern="[0-9]{6}" autocomplete="one-time-code"></label></div>
-<div class="row-actions"><button class="btn" data-variant="destructive">关闭两步验证</button><output aria-live="polite"></output></div></form>
-{{else}}<section class="fieldset"><div><button class="btn" type="button" id="totp-start" data-variant="outline">开启两步验证</button></div>
+<div class="row-actions"><button class="btn" data-variant="destructive">确认关闭</button><button class="btn" type="reset" data-variant="ghost">取消</button><output aria-live="polite"></output></div></form></section>
+<footer><button class="btn" type="button" id="totp-off-start" data-variant="outline">关闭两步验证</button></footer>
+{{else}}<section class="steps" hidden><form method="post" id="totp-password" class="fieldset" hidden>
+<label class="field">当前密码<input class="input" name="current" type="password" required autocomplete="current-password"></label>
+<div class="row-actions"><button class="btn">下一步</button><button class="btn" type="reset" data-variant="ghost">取消</button><output aria-live="polite"></output></div></form>
 <form method="post" id="totp-on" class="fieldset" hidden>
 <div class="enrol"><img id="totp-qr" alt="两步验证二维码" width="160" height="160"><div class="stack"><span>手动输入密钥</span><code id="totp-secret"></code></div></div>
-<div class="profile-pair"><label class="field">当前密码<input class="input" name="current" type="password" required autocomplete="current-password"></label>
-<label class="field">验证码<input class="input" name="code" inputmode="numeric" required pattern="[0-9]{6}" autocomplete="one-time-code"></label></div>
-<div class="row-actions"><button class="btn">确认开启</button><output aria-live="polite"></output></div></form></section>{{end}}
+<label class="field">验证码<input class="input" name="code" inputmode="numeric" required pattern="[0-9]{6}" autocomplete="one-time-code"></label>
+<div class="row-actions"><button class="btn">确认开启</button><button class="btn" type="reset" data-variant="ghost">取消</button><output aria-live="polite"></output></div></form></section>
+<footer><button class="btn" type="button" id="totp-start" data-variant="outline">开启两步验证</button></footer>{{end}}
 </div>
 <form method="post" class="card" data-runtime><header><h3>登录会话</h3></header>
 <section class="profile-pair"><label class="field">登录有效天数<input class="input" name="ttl" type="number" min="1" max="365" required value="{{.Runtime.TTL}}"></label></section>
 <footer><button class="btn">保存</button><output aria-live="polite"></output></footer></form>
 </section>
 </div></div></section>{{end}}{{end}}
+{{define "help"}}<button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="说明" popovertarget="help-{{.}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></button><div id="help-{{.}}" popover class="help-text">
+{{- if eq . "source"}}<p>留空时读取数据目录下的 <code>content/</code>。</p><p>Git 仓库支持 <code>https://…</code>、<code>ssh://…</code> 和 <code>git@host:owner/repo.git</code>。私有仓库用 SSH 写法，并生成仓库只读密钥。地址里不能带用户名或令牌。</p>
+{{- else if eq . "deploy-key"}}<p>把公钥添加到仓库的部署密钥（GitHub：Settings → Deploy keys），不要勾选写权限。</p><p>只有 SSH 写法的仓库地址会用到它。重新生成后旧公钥失效，需要在仓库里替换。</p>
+{{- else if eq . "webhook"}}<p>在 GitHub 仓库的 Settings → Webhooks 添加：</p><ul><li>Payload URL：本卡片中的地址</li><li>Content type：<code>application/json</code></li><li>Secret：保存仓库或重新生成时显示的密钥</li><li>事件：只选 push</li></ul><p>GitHub 保存后会先发一次 ping，收到后这里显示已连接。</p>
+{{- else if eq . "api-key"}}<p>外部程序在请求头 <code>X-API-Key</code> 中带上密钥调用 <code>/api/</code>，例如添加收藏或刷新内容。</p><p>每把密钥都能访问全部接口，只在生成时显示一次。给每个工具单独生成一把，方便单独停用。</p>
+{{- end}}</div>{{end}}

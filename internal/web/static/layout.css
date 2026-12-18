@@ -263,3 +263,13 @@ figcaption { text-align: center; margin-top: .6rem; }
 .admin-list .paired > a { display: flex; align-items: center; gap: .75rem; min-width: 0; color: inherit; text-decoration: none; }
 .admin-list .paired > a > :first-child { flex: none; width: 2.25rem; aspect-ratio: 2 / 3; border-radius: .25rem; background: var(--muted); object-fit: cover; }
 .admin-list .paired > a > :last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inline-action { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .5rem; align-items: center; }
+.help-text { width: min(24rem, calc(100vw - 2rem)); margin: auto; padding: 1rem 1.1rem; border: 1px solid var(--border); border-radius: .75rem; background: var(--popover); color: var(--popover-foreground); box-shadow: 0 16px 40px -12px oklch(0 0 0 / .3); font-size: .875rem; line-height: 1.65; }
+.help-text::backdrop { background: oklch(0 0 0 / .12); }
+.help-text > * + * { margin-top: .5rem; }
+.help-text ul { padding-left: 1.1rem; list-style: disc; }
+.connected { display: inline-flex; align-items: center; gap: .4rem; font-size: .8125rem; font-weight: 500; }
+.connected::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: oklch(.65 .17 150); box-shadow: 0 0 0 3px oklch(.65 .17 150 / .2); }
+.spinner { width: 1em; height: 1em; animation: spin 1s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.5s; } }
+.steps { padding-bottom: 1.25rem; }

@@ -48,9 +48,23 @@ func (a *Service) Account(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	route := strings.TrimPrefix(r.URL.Path, "/private/account/")
-	if route == "totp" && r.Method == "POST" {
+	var req struct{ Current, Password, Username, Secret, Code string }
+	if !httpx.Decode(r, &req) {
+		httpx.Fail(w, 400)
+		return
+	}
+	c := a.Config.Get()
+	if r.Method == "POST" && (route == "verify" || route == "totp") {
+		// Both steps only check the password; nothing is stored.
+		if !passwordMatches(c.Hash, req.Current) {
+			httpx.Fail(w, 400)
+			return
+		}
+		if route == "verify" {
+			httpx.Reply(w, 200, true)
+			return
+		}
 		// A proposal only: nothing is stored until a code from it is confirmed.
-		c := a.Config.Get()
 		secret := NewTOTP()
 		uri := "otpauth://totp/" + url.PathEscape("Memento:"+c.Username) + "?" + url.Values{"secret": {strings.TrimRight(secret, "=")}, "issuer": {"Memento"}}.Encode()
 		code, err := qr.Encode(uri, qr.M)
@@ -58,27 +72,22 @@ func (a *Service) Account(w http.ResponseWriter, r *http.Request) {
 		httpx.Reply(w, 200, httpx.Object{"secret": secret, "uri": uri, "qr": "data:image/png;base64," + base64.StdEncoding.EncodeToString(code.PNG())})
 		return
 	}
-	var req struct{ Current, Password, Username, Secret, Code string }
-	if !httpx.Decode(r, &req) {
-		httpx.Fail(w, 400)
-		return
-	}
 	now := time.Now().Unix()
 	var token, csrf string
 	err := a.Config.Update(func(c *config.Security, tx *sql.Tx) error {
-		if len(req.Current) > 72 || bcrypt.CompareHashAndPassword([]byte(c.Hash), []byte(req.Current)) != nil {
+		if !passwordMatches(c.Hash, req.Current) {
 			return errRejected
 		}
 		switch {
 		case route == "password" && r.Method == "PUT":
-			if len(req.Password) < 8 || len(req.Password) > 72 || req.Password == req.Current {
+			if !setPassword(c, req.Current, req.Password) {
 				return errRejected
 			}
-			hash, e := bcrypt.GenerateFromPassword([]byte(req.Password), 12)
-			httpx.Check(e)
-			c.Hash = string(hash)
-			c.MustChangePassword = false
-		case route == "username" && r.Method == "PUT":
+		case route == "login" && r.Method == "PUT":
+			// One form changes the login name and, when given, the password.
+			if req.Password != "" && !setPassword(c, req.Current, req.Password) {
+				return errRejected
+			}
 			c.Username = req.Username
 		case route == "totp" && r.Method == "PUT":
 			step := int64(-1)
@@ -117,4 +126,18 @@ func (a *Service) Account(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.started(w, r, a.Config.Get(), token, csrf)
+}
+
+func passwordMatches(hash, password string) bool {
+	return len(password) <= 72 && bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) == nil
+}
+
+func setPassword(c *config.Security, current, password string) bool {
+	if len(password) < 8 || len(password) > 72 || password == current {
+		return false
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), 12)
+	httpx.Check(err)
+	c.Hash, c.MustChangePassword = string(hash), false
+	return true
 }

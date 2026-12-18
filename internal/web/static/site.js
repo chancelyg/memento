@@ -27,12 +27,44 @@ function handle(form, action) {
     event.preventDefault();
     if (form.dataset.busy) return;
     form.dataset.busy = '1';
+    const done = busy(event.submitter || form.querySelector('button:not([type]), button[type=submit]'));
     try { await action(form, Object.fromEntries(new FormData(form))); }
     catch (error) {
       const out = form.querySelector('output');
       if (out) out.textContent = error.message;
       else alert(error.message);
-    } finally { delete form.dataset.busy; }
+    } finally { delete form.dataset.busy; done(); }
+  };
+}
+// busy shows a spinner on the button while its request runs. The page keeps
+// it when the request ends in a reload, so the button never flashes back.
+let reloading = false;
+function reload() {
+  reloading = true;
+  location.reload();
+}
+function busy(el) {
+  if (!el) return () => {};
+  const disabled = el.disabled;
+  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  icon.setAttribute('class', 'spinner');
+  icon.setAttribute('viewBox', '0 0 24 24');
+  icon.setAttribute('aria-hidden', 'true');
+  const arc = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  arc.setAttribute('d', 'M21 12a9 9 0 1 1-6.2-8.6');
+  arc.setAttribute('fill', 'none');
+  arc.setAttribute('stroke', 'currentColor');
+  arc.setAttribute('stroke-width', '2.5');
+  arc.setAttribute('stroke-linecap', 'round');
+  icon.append(arc);
+  el.prepend(icon);
+  el.disabled = true;
+  el.setAttribute('aria-busy', 'true');
+  return () => {
+    if (reloading) return;
+    icon.remove();
+    el.disabled = disabled;
+    el.removeAttribute('aria-busy');
   };
 }
 async function request(url, method = 'GET', data, headers = {}) {
@@ -115,7 +147,7 @@ if ($('#account')) {
     location.replace('/');
   };
 }
-window.addEventListener('pageshow', e => { if (e.persisted && document.body.dataset.csrf) location.reload(); });
+window.addEventListener('pageshow', e => { if (e.persisted && document.body.dataset.csrf) reload(); });
 let challenge;
 function signedIn(session) {
   if (session.must_change_password) return location.replace('/admin');
@@ -142,22 +174,59 @@ async function account(path, method, data) {
 submit('#account-password', async (form, data) => {
   if (data.password !== data.confirm) throw Error('两次输入的新密码不一致。');
   await account('password', 'PUT', { current: data.current, password: data.password });
-  if ($('#tabs')) location.reload(); else location.replace('/admin');
+  if ($('#tabs')) reload(); else location.replace('/admin');
 });
-submit('#account-username', async (_, data) => { await account('username', 'PUT', data); location.reload(); });
-submit('#totp-off', async (_, data) => { await account('totp', 'DELETE', data); location.reload(); });
-let proposal;
-if ($('#totp-start')) $('#totp-start').onclick = () => act(async () => {
-  proposal = await account('totp', 'POST');
-  $('#totp-qr').src = proposal.qr;
-  $('#totp-secret').textContent = proposal.secret;
-  $('#totp-start').hidden = true;
-  $('#totp-on').hidden = false;
-});
-submit('#totp-on', async (_, data) => {
-  await account('totp', 'PUT', { current: data.current, code: data.code, secret: proposal.secret });
-  location.reload();
-});
+// The login name and password unlock only after the current password checks out.
+if ($('#credentials')) {
+  const form = $('#credentials'), current = form.elements.current, check = $('#credentials-verify');
+  const out = form.querySelector('output');
+  const verify = () => act(async () => {
+    if (!current.value) return current.focus();
+    out.textContent = '';
+    try { await account('verify', 'POST', { current: current.value }); }
+    catch { out.textContent = '当前密码不正确。'; return current.select(); }
+    current.readOnly = true;
+    check.disabled = true;
+    check.textContent = '已验证';
+    for (const el of form.querySelectorAll(':disabled:not(#credentials-verify)')) el.disabled = false;
+    form.elements.username.focus();
+  }, check);
+  check.onclick = verify;
+  current.onkeydown = event => {
+    if (event.key === 'Enter' && !current.readOnly) { event.preventDefault(); verify(); }
+  };
+  handle(form, async (_, data) => {
+    if (data.password !== data.confirm) throw Error('两次输入的新密码不一致。');
+    await account('login', 'PUT', { current: data.current, username: data.username, password: data.password });
+    reload();
+  });
+}
+// Two-step verification goes one step at a time: password, code, done.
+if ($('#totp')) {
+  const card = $('#totp'), footer = card.querySelector('footer'), steps = card.querySelector('section');
+  const show = form => {
+    for (const el of card.querySelectorAll('form')) el.hidden = el !== form;
+    steps.hidden = !form;
+    footer.hidden = !!form;
+    if (form) form.querySelector('input').focus();
+  };
+  for (const form of card.querySelectorAll('form')) form.onreset = () => show(null);
+  let current, proposal;
+  if ($('#totp-start')) $('#totp-start').onclick = () => show($('#totp-password'));
+  if ($('#totp-off-start')) $('#totp-off-start').onclick = () => show($('#totp-off'));
+  submit('#totp-password', async (_, data) => {
+    proposal = await account('totp', 'POST', { current: data.current });
+    current = data.current;
+    $('#totp-qr').src = proposal.qr;
+    $('#totp-secret').textContent = proposal.secret;
+    show($('#totp-on'));
+  });
+  submit('#totp-on', async (_, data) => {
+    await account('totp', 'PUT', { current, code: data.code, secret: proposal.secret });
+    reload();
+  });
+  submit('#totp-off', async (_, data) => { await account('totp', 'DELETE', data); reload(); });
+}
 function once(out, label, secret) {
   out.textContent = label + '（只显示一次，请立即保存）：' + secret;
 }
@@ -172,33 +241,24 @@ submit('[data-runtime]', async (form, data) => {
   const result = await request('/private/settings/runtime', 'PUT', data);
   if (result.webhook) {
     once(form.querySelector('output'), 'Webhook 密钥', result.webhook);
-    form.querySelector('output').append(' ', button('完成', () => location.reload(), 'outline'));
-  } else if ('repository' in data) location.reload();
+    form.querySelector('output').append(' ', button('完成', () => reload(), 'outline'));
+  } else if ('repository' in data) reload();
   else saved(form);
 });
 if ($('#webhook')) $('#webhook').onclick = () => act(async () => {
   if (!confirm('生成新的 Webhook 密钥？旧密钥立即失效，需要同步修改 GitHub 的设置。')) return;
   once($('#webhook').parentElement.querySelector('output'), 'Webhook 密钥', (await request('/private/settings/webhook', 'POST')).webhook);
 });
-submit('#deploy-key', async (_, data) => {
-  await request('/private/settings/deploy-key', 'PUT', { key: data.key });
-  location.reload();
-});
-if ($('#deploy-key-new')) $('#deploy-key-new').onclick = () => act(async () => {
-  if ($('#deploy-key-delete') && !confirm('生成新密钥？旧公钥将不再可用，需要在仓库里换成新的。')) return;
+if ($('#deploy-key-new')) $('#deploy-key-new').onclick = event => act(async () => {
+  if ('replace' in event.currentTarget.dataset && !confirm('重新生成密钥？旧公钥立即失效，需要在仓库里换成新的。')) return;
   await request('/private/settings/deploy-key', 'POST');
-  location.reload();
-});
-if ($('#deploy-key-delete')) $('#deploy-key-delete').onclick = () => act(async () => {
-  if (!confirm('删除部署密钥？SSH 仓库将改用服务账号自己的 SSH 配置。')) return;
-  await request('/private/settings/deploy-key', 'DELETE');
-  location.reload();
-});
+  reload();
+}, event.currentTarget);
 submit('#new-key', async (form, data) => {
   const result = await request('/private/keys', 'POST', { name: data.name, days: Number(data.days) });
   form.reset();
   once(form.querySelector('output'), data.name.trim() + ' 密钥', result.key);
-  form.querySelector('output').append(' ', button('完成', () => location.reload(), 'outline'));
+  form.querySelector('output').append(' ', button('完成', () => reload(), 'outline'));
 });
 for (const el of all('[data-delete-key]')) el.onclick = () => act(async () => {
   if (!confirm('删除密钥「' + el.dataset.name + '」？使用它的工具将立即无法访问。')) return;
@@ -207,7 +267,7 @@ for (const el of all('[data-delete-key]')) el.onclick = () => act(async () => {
 });
 submit('#unlock', async (_, data) => {
   await request(location.pathname + '/unlock', 'POST', new URLSearchParams(data));
-  location.reload();
+  reload();
 });
 for (const el of all('[data-reply]')) el.onclick = () => {
   $('#comment input[name=parent]').value = el.dataset.reply;
@@ -222,7 +282,7 @@ if ($('#reply')) $('#reply').onclick = () => {
 submit('#comment', async (form, data) => {
   data.parent = Number(data.parent);
   const result = await request(location.pathname + '/comments', 'POST', data);
-  if (result.status === 'approved') location.reload();
+  if (result.status === 'approved') reload();
   form.reset();
   $('#reply').click();
   form.querySelector('output').textContent = '已提交，等待审核。';
@@ -338,30 +398,30 @@ if (outline) {
 submit('#banner', async (_, data) => {
   if (!data.picture?.size || data.picture.size > 10 * 1024 * 1024) throw Error('请选择不超过 10 MiB 的图片。');
   await request('/private/settings/banner', 'PUT', data.picture);
-  location.reload();
+  reload();
 });
 if ($('#restore-banner')) $('#restore-banner').onclick = () => act(async () => {
   if (!confirm('移除后台上传的图片？没有内容库图片时，首页将不显示横幅。')) return;
   await request('/private/settings/banner', 'DELETE');
-  location.reload();
+  reload();
 });
 for (const radio of all('input[name="code_style"]')) radio.onchange = () => {
   document.body.dataset.code = radio.value;
 };
 submit('[data-settings]', async (form, data) => {
   await request('/private/settings/site', 'PUT', data);
-  if ('nickname' in data || 'name' in data) location.reload();
+  if ('nickname' in data || 'name' in data) reload();
   else saved(form);
 });
 submit('#icon', async (_, data) => {
   if (!data.picture?.size || data.picture.size > 10 * 1024 * 1024) throw Error('请选择不超过 10 MiB 的图片。');
   await request('/private/settings/icon', 'PUT', data.picture);
-  location.reload();
+  reload();
 });
 if ($('#icon-delete')) $('#icon-delete').onclick = () => act(async () => {
   if (!confirm('移除站点图标？')) return;
   await request('/private/settings/icon', 'DELETE');
-  location.reload();
+  reload();
 });
 // Navigation: switches choose the entries, the arrows their order.
 if ($('#navigation')) {
@@ -386,12 +446,24 @@ if ($('#navigation')) {
   submit('#navigation', async form => {
     const keys = all('#navigation [data-key]').filter(row => row.querySelector('input').checked).map(row => row.dataset.key);
     await request('/private/settings/site', 'PUT', { navigation: keys.join(' ') });
-    location.reload();
+    reload();
   });
 }
-submit('#refresh', async () => { await request('/private/refresh', 'POST'); location.reload(); });
-async function act(action) {
-  try { await action(); } catch (e) { alert(e.message); }
+submit('#refresh', async form => {
+  // Publishing reports no steps; show that it is running and for how long.
+  const out = form.querySelector('output'), started = Date.now();
+  const tick = () => { out.textContent = '正在拉取并发布… ' + Math.round((Date.now() - started) / 1000) + ' 秒'; };
+  tick();
+  const timer = setInterval(tick, 1000);
+  try {
+    const result = await request('/private/refresh', 'POST');
+    out.textContent = '已发布 ' + result.count + ' 篇';
+    reload();
+  } finally { clearInterval(timer); }
+});
+async function act(action, el = document.activeElement) {
+  const done = busy(el instanceof HTMLButtonElement ? el : null);
+  try { await action(); } catch (e) { alert(e.message); } finally { done(); }
 }
 if ($('#tabs')) {
   let seen;
@@ -416,7 +488,7 @@ if ($('#tabs')) {
       $('#pending').hidden = !data.pending;
       if (seen !== undefined && data.latest_id > seen && enabled && 'Notification' in window && Notification.permission === 'granted') {
         const message = new Notification('有新评论待审核', { tag: 'memento-review' });
-        message.onclick = () => { window.focus(); location.hash = 'review'; location.reload(); };
+        message.onclick = () => { window.focus(); location.hash = 'review'; reload(); };
       }
       seen = data.latest_id;
     } catch { $('#pending').hidden = true; }
@@ -444,7 +516,7 @@ if ($('#tabs')) {
   for (const el of all('[data-status]')) el.onclick = () => act(async () => {
     if (el.dataset.status === 'rejected' && !confirm('丢弃这条留言？丢弃后不再出现在列表里。')) return;
     await request('/private/comments/' + el.parentElement.dataset.comment, 'POST', { status: el.dataset.status });
-    location.reload();
+    reload();
   });
   const form = $('#favorite');
   form.onreset = () => {
@@ -475,7 +547,7 @@ if ($('#tabs')) {
   for (const el of all('[data-delete]')) el.onclick = () => act(async () => {
     if (!confirm('永久删除收藏和海报？')) return;
     await request('/private/favorites/' + el.dataset.delete, 'DELETE');
-    location.reload();
+    reload();
   });
   submit('#favorite', async (form, data) => {
     const id = form.dataset.id;
@@ -493,6 +565,6 @@ if ($('#tabs')) {
     data.rating = data.rating ? Number(data.rating) : null;
     if (!data.sort_date) delete data.sort_date;
     await request('/private/favorites' + (id ? '/' + id : ''), id ? 'PUT' : 'POST', data);
-    location.reload();
+    reload();
   });
 }

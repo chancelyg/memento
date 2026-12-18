@@ -34,6 +34,10 @@ func TestHomepageAndThreads(t *testing.T) {
 	if refs < 0 || !(refs < notes && notes < posts) {
 		t.Fatal("recent order", refs, notes, posts)
 	}
+	// The list shows the date it is ordered by; the article keeps its own.
+	if !strings.Contains(home, "<time>2026-01-03</time>") || c.a.Content.Current().BySlug["refs"].Date == "2026-01-03" {
+		t.Fatal("recent list date")
+	}
 	c.expect("GET", "/media/home.jpg", "", 404)
 	for i := 1; i <= 31; i++ {
 		var parent any

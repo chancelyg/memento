@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -371,6 +372,7 @@ func (a *Service) Hook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	event := r.Header.Get("X-GitHub-Event")
+	a.hooked(cfg.Webhook)
 	if event == "ping" {
 		httpx.Reply(w, 200, true)
 		return
@@ -401,4 +403,22 @@ func (a *Service) Reload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.Reply(w, 200, httpx.Object{"revision": a.Current().Revision, "count": len(a.Current().Posts)})
+}
+
+// hooked records a correctly signed delivery so the admin can show that
+// GitHub reaches this site. It is written at most once a minute.
+func (a *Service) hooked(secret string) {
+	now := time.Now().Unix()
+	if now-a.Config.Get().Hooked < 60 {
+		return
+	}
+	err := a.Config.Update(func(c *config.Security, _ *sql.Tx) error {
+		if c.Webhook == secret {
+			c.Hooked = now
+		}
+		return nil
+	})
+	if err != nil {
+		log.Printf("webhook delivery not recorded: %v", err)
+	}
 }

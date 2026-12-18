@@ -24,7 +24,7 @@
 {{else}}
 {{with .Columns}}<section class="shelves"><h2>专栏</h2><div>{{range .}}<a class="card" data-size="sm" href="{{.URL}}"><header><h3>{{.Title}}</h3><p class="excerpt">{{.Summary}}</p></header></a>{{end}}</div></section>{{end}}
 {{if or .Articles (not .Columns)}}<div class="stream">{{range .Articles}}<article><small>{{if .Pinned}}置顶 · {{end}}{{.Date}} · {{.Topic}}</small><h2><a href="{{.URL}}">{{.Title}}</a></h2>
-<p class="excerpt">{{.Summary}}</p><a href="{{.URL}}">{{if eq .Kind "notes"}}查看短文{{else}}阅读全文{{end}} →</a></article>{{else}}暂无文章{{end}}</div>{{end}}{{end}}
+<p class="excerpt">{{.Summary}}</p><a href="{{.URL}}">阅读全文 →</a></article>{{else}}暂无文章{{end}}</div>{{end}}{{end}}
 </section>{{end}}{{end}}
 {{define "toc"}}<nav class="contents scrollbar scrollbar-thin" aria-label="文章目录">{{range .}}<a data-level="{{.Level}}" href="#{{.ID}}">{{.Text}}</a>{{end}}</nav>{{end}}
 {{define "article"}}

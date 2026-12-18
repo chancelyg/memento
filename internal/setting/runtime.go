@@ -63,11 +63,11 @@ func (a *Service) Runtime(w http.ResponseWriter, r *http.Request) {
 				branch = strings.TrimSpace(*req.Branch)
 			}
 			if repo == "" {
-				c.Repository, c.Branch, c.Webhook = "", "main", ""
+				c.Repository, c.Branch, c.Webhook, c.Hooked = "", "main", "", 0
 				return nil
 			}
 			if repo != c.Repository || c.Webhook == "" {
-				c.Webhook = auth.Token()
+				c.Webhook, c.Hooked = auth.Token(), 0
 				out["webhook"] = c.Webhook
 			}
 			c.Repository, c.Branch = repo, branch
@@ -78,25 +78,15 @@ func (a *Service) Runtime(w http.ResponseWriter, r *http.Request) {
 			if c.Repository == "" {
 				return errMissing
 			}
-			c.Webhook = auth.Token()
+			c.Webhook, c.Hooked = auth.Token(), 0
 			out["webhook"] = c.Webhook
 			return nil
 		})
-	case r.URL.Path == "/private/settings/deploy-key":
-		var req struct{ Key string }
-		if r.Method == "PUT" && !httpx.Decode(r, &req) {
-			httpx.Fail(w, 400)
-			return
-		}
+	case r.URL.Path == "/private/settings/deploy-key" && r.Method == "POST":
+		// The key is only ever generated here, so its private half never
+		// passes through a browser.
 		err = a.Auth.Config.Update(func(c *config.Security, _ *sql.Tx) error {
-			switch r.Method {
-			case "PUT":
-				c.DeployKey = strings.TrimSpace(req.Key) + "\n"
-			case "POST":
-				c.DeployKey = config.NewDeployKey()
-			default:
-				c.DeployKey = ""
-			}
+			c.DeployKey = config.NewDeployKey()
 			return nil
 		})
 	case r.URL.Path != "/private/settings/runtime" || r.Method != "GET":

@@ -129,9 +129,9 @@ func navItems(value string) []navItem {
 
 // runtime is what the administration page shows of the stored configuration.
 type runtime struct {
-	Origin, Zone, Repository, Branch, DeployKey, PlantUML, Hook string
-	TTL                                                         int
-	Webhook, SSH                                                bool
+	Origin, Zone, Repository, Branch, DeployKey, PlantUML, Hook, Hooked string
+	TTL                                                                 int
+	Webhook, SSH                                                        bool
 }
 
 // apiKey is one row of the key list, dated in the site's time zone.
@@ -255,6 +255,9 @@ func (a *Server) Page(w http.ResponseWriter, r *http.Request) {
 		if id == "admin" {
 			v.Runtime = runtimeView(a.Config.Get())
 			v.Runtime.Hook = a.Auth.Base(r) + "/hooks/github"
+			if t := a.Config.Get().Hooked; t > 0 {
+				v.Runtime.Hooked = time.Unix(t, 0).In(a.Config.Zone()).Format("2006-01-02 15:04")
+			}
 			v.NavItems = navItems(v.Site.Navigation)
 			for _, k := range a.Auth.Keys() {
 				v.Keys = append(v.Keys, apiKey{k.ID, k.Name, k.Prefix, k.CreatedDate(a.Config.Zone()), k.ExpiresDate(a.Config.Zone()), k.Expired})
@@ -370,6 +373,15 @@ func (a *Server) Page(w http.ResponseWriter, r *http.Request) {
 			// by when their files last changed.
 			sort.SliceStable(v.Articles, func(i, j int) bool { return v.Articles[i].Modified.After(v.Articles[j].Modified) })
 			v.Articles = v.Articles[:min(6, len(v.Articles))]
+			// The list is ordered by update time, so it shows that date. Copies
+			// keep the shared index untouched.
+			for i, p := range v.Articles {
+				if !p.Modified.IsZero() {
+					c := *p
+					c.Date = p.Modified.In(a.Config.Zone()).Format("2006-01-02")
+					v.Articles[i] = &c
+				}
+			}
 		}
 		if id == "posts" || id == "search" {
 			sort.Strings(tags)

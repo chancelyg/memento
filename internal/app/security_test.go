@@ -117,4 +117,13 @@ func TestHook(t *testing.T) {
 	if w.Code != 400 {
 		t.Fatal(w.Code)
 	}
+	// A signed delivery for this repository shows the webhook as connected,
+	// until the secret changes.
+	if c.cfg().Hooked == 0 || c.login() == "" || !strings.Contains(c.expect("GET", "/admin", "", 200), `class="connected"`) {
+		t.Fatal("delivery not recorded")
+	}
+	c.expect("POST", "/private/settings/webhook", "", 200)
+	if c.cfg().Hooked != 0 || strings.Contains(c.expect("GET", "/admin", "", 200), `class="connected"`) {
+		t.Fatal("new secret still connected")
+	}
 }
