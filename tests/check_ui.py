@@ -4,14 +4,15 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "internal/web/static"
-COMPONENTS = set("card calendar date-picker popover select btn dialog field fieldset input input-group item-group table table-container textarea".split())
+COMPONENTS = set("badge card card-action calendar date-picker dropdown-menu popover select btn dialog field fieldset input input-group item-group table table-container textarea".split())
 LAYOUT = set(
     "quotation shelves symbol remark uninterrupted floating-index "
     "panorama vacant conversation excerpt paired writing disclosure "
     "masthead brand tools menu-toggle navigation wrap heading intro entries posters "
     "narrow compact reading prose contents work comments stack date-fields "
     "journal row-actions profile-pair action-strip footer pager related stream "
-    "reference-list facts timeline modes interval months query-bar snippet keyword literal".split()
+    "reference-list facts timeline modes interval months query-bar snippet keyword literal "
+    "account settings console console-body console-nav console-panels enrol glyph nav-editor identity admin-list".split()
 )
 CLASSES = COMPONENTS | LAYOUT | {"scrollbar", "scrollbar-thin"}
 BASECOAT = "vendor/basecoat-1.4.6/basecoat-nova.cdn.min.css"

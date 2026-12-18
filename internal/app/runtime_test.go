@@ -1,6 +1,11 @@
 package app
 
 import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"image"
+	"image/png"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -39,7 +44,7 @@ func TestFirstRunRequiresPasswordChange(t *testing.T) {
 	}
 	defer a.DB.Close()
 	c := &client{t: t, a: a, h: a.Router()}
-	if cfg := c.cfg(); cfg.TOTP != "" || cfg.Origin != "" || len(cfg.Keys) != 0 || !cfg.MustChangePassword {
+	if cfg := c.cfg(); cfg.TOTP != "" || cfg.Origin != "" || len(c.a.Auth.Keys()) != 0 || !cfg.MustChangePassword {
 		t.Fatal("unexpected defaults")
 	}
 	res := c.send("POST", "/session", httpx.Marshal(httpx.Object{"username": "admin", "password": password}), "", "")
@@ -47,13 +52,16 @@ func TestFirstRunRequiresPasswordChange(t *testing.T) {
 	if field(res.Body.String(), "must_change_password") != "true" {
 		t.Fatal("change not requested")
 	}
+	c.expect("POST", "/private/keys", `{"name":"x","days":0}`, 403)
 	if body := c.expect("GET", "/private/diaries", "", 403); !strings.Contains(body, auth.PasswordChange) {
 		t.Fatal(body)
 	}
-	if loc := c.send("GET", "/admin", "", "", "").Header().Get("Location"); loc != "/profile" {
-		t.Fatal("admin page not redirected", loc)
+	if loc := c.send("GET", "/profile", "", "", "").Header().Get("Location"); loc != "/admin" {
+		t.Fatal("profile page not redirected", loc)
 	}
-	c.expect("GET", "/profile", "", 200)
+	if page := c.expect("GET", "/admin", "", 200); !strings.Contains(page, `id="account-password"`) || strings.Contains(page, `id="tabs"`) {
+		t.Fatal("must-change page shows more than the password")
+	}
 	change := func(current, next string) *httptest.ResponseRecorder {
 		return c.send("PUT", "/private/account/password", httpx.Marshal(httpx.Object{"current": current, "password": next}), "", "")
 	}
@@ -175,16 +183,6 @@ func TestRuntimeSettings(t *testing.T) {
 	}
 	c.expect("POST", "/private/settings/webhook", "", 400)
 
-	verify := func(key string) int { return c.send("GET", "/api/auth/verify", "", key, "").Code }
-	key := field(c.expect("POST", "/private/settings/keys/favorites", "", 200), "key")
-	if verify("favorites") != 401 || verify(key) != 200 {
-		t.Fatal("key not rotated")
-	}
-	c.expect("DELETE", "/private/settings/keys/favorites", "", 200)
-	if verify(key) != 401 {
-		t.Fatal("key not revoked")
-	}
-	c.expect("POST", "/private/settings/keys/admin", "", 404)
 	c.expect("GET", "/admin", "", 200)
 }
 
@@ -264,7 +262,9 @@ func TestSecretBackfillAndReset(t *testing.T) {
 	httpx.Check(err)
 	defer a.DB.Close()
 	cfg := a.Config.Get()
-	if cfg.TOTP != "" || !cfg.MustChangePassword || cfg.Keys["site"] != auth.Digest("site") {
+	var keys int
+	httpx.Check(a.DB.QueryRow("SELECT count(*) FROM api_keys").Scan(&keys))
+	if cfg.TOTP != "" || !cfg.MustChangePassword || keys != 5 {
 		t.Fatal("reset-admin")
 	}
 	var sessions int
@@ -321,5 +321,120 @@ func TestRepositoryURLs(t *testing.T) {
 		if config.ValidRepo(config.Security{Repository: url, Branch: "main"}) {
 			t.Error("accepted", url)
 		}
+	}
+}
+
+func TestAPIKeys(t *testing.T) {
+	c := setup(t)
+	verify := func(key string) int { return c.send("GET", "/api/auth/verify", "", key, "").Code }
+	c.expect("POST", "/private/keys", `{"name":"x","days":30}`, 401)
+	c.login()
+	for _, bad := range []string{`{"name":"x","days":7}`, `{"name":" ","days":30}`, `{"name":"x"}`, `{"name":"` + strings.Repeat("长", 41) + `","days":0}`} {
+		c.expect("POST", "/private/keys", bad, 400)
+	}
+	created := map[int]string{}
+	for _, days := range []int{30, 90, 180, 0} {
+		res := c.expect("POST", "/private/keys", fmt.Sprintf(`{"name":"工具 %d","days":%d}`, days, days), 201)
+		created[days] = field(res, "key")
+		if !strings.HasPrefix(created[days], "memento_") || len(created[days]) != 72 || verify(created[days]) != 200 {
+			t.Fatal("new key", res)
+		}
+	}
+	// Every key reaches every API, but never a session-only page.
+	for _, ep := range [][2]string{{"GET", "/api/diaries"}, {"GET", "/api/settings/site"}, {"GET", "/api/comments/pending"}} {
+		if c.send(ep[0], ep[1], "", created[0], "").Code != 200 {
+			t.Fatal(ep)
+		}
+	}
+	var list []map[string]any
+	var raw struct{ Data json.RawMessage }
+	httpx.Check(json.Unmarshal([]byte(c.expect("GET", "/private/keys", "", 200)), &raw))
+	httpx.Check(json.Unmarshal(raw.Data, &list))
+	if len(list) != 9 || list[0]["name"] != "工具 0" || list[0]["expires"].(float64) != 0 || strings.Contains(string(raw.Data), created[0]) {
+		t.Fatal(string(raw.Data))
+	}
+	days := (list[3]["expires"].(float64) - list[3]["created"].(float64)) / 86400
+	if list[3]["name"] != "工具 30" || days < 29 || days > 31 {
+		t.Fatal("expiry", days)
+	}
+	// An expired key is listed but refused.
+	_, err := c.a.DB.Exec("UPDATE api_keys SET expires=? WHERE id=?", time.Now().Unix()-1, list[3]["id"])
+	httpx.Check(err)
+	if verify(created[30]) != 401 || !strings.Contains(c.expect("GET", "/admin", "", 200), "已过期") {
+		t.Fatal("expired key")
+	}
+	// The digest alone, a key without the prefix, or two keys are refused.
+	for _, bad := range []string{strings.TrimPrefix(created[90], "memento_"), auth.Digest(created[90]), "memento_"} {
+		if verify(bad) != 401 {
+			t.Fatal("accepted", bad)
+		}
+	}
+	r := httptest.NewRequest("GET", "/api/auth/verify", nil)
+	r.Header.Add("X-API-Key", created[90])
+	r.Header.Add("X-API-Key", created[180])
+	w := httptest.NewRecorder()
+	c.h.ServeHTTP(w, r)
+	if w.Code != 401 {
+		t.Fatal("two keys")
+	}
+	c.expect("DELETE", fmt.Sprintf("/private/keys/%v", list[2]["id"]), "", 204)
+	c.expect("DELETE", fmt.Sprintf("/private/keys/%v", list[2]["id"]), "", 404)
+	c.expect("PUT", fmt.Sprintf("/private/keys/%v", list[1]["id"]), `{"name":"y"}`, 405)
+	if verify(created[90]) != 401 || verify(created[180]) != 200 {
+		t.Fatal("delete")
+	}
+	c.cookie = nil
+	if c.send("POST", "/private/keys", `{"name":"x","days":0}`, created[180], "").Code != 401 {
+		t.Fatal("key managed keys")
+	}
+}
+
+func TestSettingsCards(t *testing.T) {
+	c := setup(t)
+	c.login()
+	// Each card sends only its own fields; the others keep their values.
+	c.expect("PUT", "/private/settings/runtime", `{"origin":"https://blog.example","zone":"UTC","ttl":7,"repository":"https://git.example/o/r.git","branch":"dev","plantuml":""}`, 200)
+	c.expect("PUT", "/private/settings/runtime", `{"ttl":30}`, 200)
+	c.expect("PUT", "/private/settings/runtime", `{"plantuml":"https://uml.example/plantuml"}`, 200)
+	c.expect("PUT", "/private/settings/runtime", `{"branch":"main"}`, 400)
+	cfg := c.cfg()
+	if cfg.TTL != 30 || cfg.Origin != "https://blog.example" || cfg.Zone != "UTC" || cfg.Repository != "https://git.example/o/r.git" || cfg.Branch != "dev" || cfg.PlantUML != "https://uml.example/plantuml" || cfg.Webhook == "" {
+		t.Fatalf("%+v", cfg)
+	}
+	admin := c.expect("GET", "/admin", "", 200)
+	for _, want := range []string{`id="panel-review"`, `id="panel-navigation"`, "https://blog.example/hooks/github", `data-key="diary"`, "访问统计", `id="deploy-key"`} {
+		if !strings.Contains(admin, want) {
+			t.Fatal("admin lacks", want)
+		}
+	}
+	profile := c.expect("GET", "/profile", "", 200)
+	if strings.Contains(admin, `href="/diary" aria-controls`) || !strings.Contains(admin, `id="panel-login"`) || !strings.Contains(admin, `value="30"`) || strings.Contains(profile, "account-password") || strings.Contains(profile, `name="ttl"`) {
+		t.Fatal("settings placement")
+	}
+}
+
+func TestSiteIcon(t *testing.T) {
+	c := setup(t)
+	var buf bytes.Buffer
+	httpx.Check(png.Encode(&buf, image.NewNRGBA(image.Rect(0, 0, 900, 600))))
+	c.expect("PUT", "/private/settings/icon", buf.String(), 401)
+	c.login()
+	c.expect("PUT", "/private/settings/icon", "<svg/>", 400)
+	icon := field(c.expect("PUT", "/private/settings/icon", buf.String(), 200), "icon")
+	if !strings.HasPrefix(icon, "/media/icon.png?v=") || c.a.Settings.Site().Icon != icon {
+		t.Fatal("icon not set", icon)
+	}
+	res := c.send("GET", "/media/icon.png", "", "", "")
+	pic, err := png.Decode(res.Body)
+	if res.Code != 200 || res.Header().Get("Content-Type") != "image/png" || err != nil || pic.Bounds().Dx() != 256 || pic.Bounds().Dy() != 256 {
+		t.Fatal("icon not served", res.Code, err)
+	}
+	if !strings.Contains(c.expect("GET", "/", "", 200), `rel="icon" href="`+icon+`"`) {
+		t.Fatal("icon not linked")
+	}
+	c.expect("DELETE", "/private/settings/icon", "", 200)
+	c.expect("GET", "/media/icon.png", "", 404)
+	if c.a.Settings.Site().Icon != "" {
+		t.Fatal("icon kept")
 	}
 }

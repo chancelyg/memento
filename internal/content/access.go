@@ -89,7 +89,14 @@ func (a *Service) Media(w http.ResponseWriter, r *http.Request) {
 	head := make([]byte, 512)
 	n, _ := io.ReadFull(f, head)
 	h := w.Header()
-	h.Set("Content-Type", media.Raster(head[:n]))
+	if strings.HasPrefix(file, diagramDir+"/") {
+		// Diagrams come from the PlantUML server: opened on their own they
+		// must not run anything.
+		h.Set("Content-Type", "image/svg+xml")
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+	} else {
+		h.Set("Content-Type", media.Raster(head[:n]))
+	}
 	h.Set("ETag", etag)
 	h.Set("Cache-Control", "public, no-cache")
 	if p.Password != "" {

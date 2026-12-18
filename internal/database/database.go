@@ -33,7 +33,14 @@ func Exists(dir string) bool {
 // migrations[i] upgrades a database from version i+1 to i+2. Append a step
 // whenever schema.sql changes, and raise its user_version to match. Steps run
 // in one transaction with foreign keys on, so they cannot toggle that pragma.
-var migrations []string
+var migrations = []string{
+	// 2: API keys move to their own table, several per site, each with an
+	// optional expiry. Keys from version 1 are not carried over.
+	`CREATE TABLE api_keys(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, prefix TEXT NOT NULL, digest TEXT NOT NULL UNIQUE, created INTEGER NOT NULL, expires INTEGER);
+UPDATE config SET security=json_remove(security,'$.Keys');`,
+	// 3: the site icon can be uploaded, like the homepage banner.
+	`CREATE TABLE site_icon(id INTEGER PRIMARY KEY CHECK(id=1), revision TEXT NOT NULL, image BLOB NOT NULL);`,
+}
 
 // Version is the schema version this program reads and writes.
 func Version() int { return 1 + len(migrations) }

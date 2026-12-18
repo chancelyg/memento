@@ -43,7 +43,7 @@ func (a *Service) Banner(w http.ResponseWriter, r *http.Request) {
 		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(b))
 		return
 	}
-	if !a.Auth.Authorize(w, r, "site") {
+	if !a.Auth.Authorize(w, r) {
 		return
 	}
 	if r.Method == http.MethodDelete {

@@ -1,16 +1,38 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/chancelyg/memento/internal/httpx"
 )
 
 func TestHomepageAndThreads(t *testing.T) {
 	c := setup(t)
 	c.content()
 	home := c.expect("GET", "/", "", 200)
-	if strings.Contains(home, "/media/home.jpg") || strings.Contains(home, "/p/refs") || !strings.Contains(home, "/p/notes") {
+	if strings.Contains(home, "/media/home.jpg") || strings.Contains(home, "/p/pages") || strings.Contains(home, "/p/locked") || !strings.Contains(home, "/p/notes") {
 		t.Fatal("home selection")
+	}
+	source, err := os.Stat(filepath.Join(c.a.Content.Dir, "content", "posts", "posts.md"))
+	httpx.Check(err)
+	if !c.a.Content.Current().BySlug["posts"].Modified.Equal(source.ModTime()) {
+		t.Fatal("local source time not kept")
+	}
+	// Recently written follows the files' modification times, also after a restart.
+	root := c.a.Content.Current().Root
+	for i, file := range []string{"posts/posts.md", "notes/notes.md", "refs/refs.md"} {
+		t := time.Date(2026, 1, 1+i, 0, 0, 0, 0, time.UTC)
+		httpx.Check(os.Chtimes(filepath.Join(root, file), t, t))
+	}
+	httpx.Check(c.a.Content.Load())
+	home = c.expect("GET", "/", "", 200)
+	refs, notes, posts := strings.Index(home, `href="/p/refs"`), strings.Index(home, `href="/p/notes"`), strings.Index(home, `href="/p/posts"`)
+	if refs < 0 || !(refs < notes && notes < posts) {
+		t.Fatal("recent order", refs, notes, posts)
 	}
 	c.expect("GET", "/media/home.jpg", "", 404)
 	for i := 1; i <= 31; i++ {

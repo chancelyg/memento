@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/yuin/goldmark"
@@ -49,6 +50,10 @@ type Article struct {
 	Copy       bool     `yaml:"copy_markdown"`
 	Draft      bool     `yaml:"draft"`
 	Password   string   `yaml:"password_hash"`
+
+	// Modified is the file's modification time in the published tree: the
+	// source file's for a local directory, the last commit's for a repository.
+	Modified time.Time `yaml:"-"`
 
 	Kind  string        `yaml:"-"`
 	File  string        `yaml:"-"` // path inside the published tree
@@ -118,10 +123,11 @@ func (p *Article) image(root, ref string) (string, error) {
 
 func local(u *url.URL) bool { return !u.IsAbs() && u.Host == "" && !strings.HasPrefix(u.Path, "/") }
 
-func (p *Article) render(root string) error {
+func (p *Article) render(root string, d *diagrams) error {
 	src := []byte(p.Body)
 	doc := md.Parser().Parse(text.NewReader(src))
 	var remote []*ast.Image
+	var plantuml []*ast.FencedCodeBlock
 	err := ast.Walk(doc, func(n ast.Node, enter bool) (ast.WalkStatus, error) {
 		if !enter {
 			return ast.WalkContinue, nil
@@ -139,6 +145,11 @@ func (p *Article) render(root string) error {
 			id := fmt.Sprintf("section-%d", len(p.TOC)+1)
 			node.SetAttributeString("id", []byte(id))
 			p.TOC = append(p.TOC, heading{id, string(node.Text(src)), node.Level})
+		case *ast.FencedCodeBlock:
+			// Protected articles never leave the server, not even as diagrams.
+			if lang := string(node.Language(src)); (lang == "plantuml" || lang == "puml") && p.Password == "" {
+				plantuml = append(plantuml, node)
+			}
 		case *ast.Image:
 			u, err := url.Parse(string(node.Destination))
 			if err != nil {
@@ -176,6 +187,25 @@ func (p *Article) render(root string) error {
 		link.AppendChild(link, ast.NewString([]byte(label+" ↗")))
 		img.Parent().ReplaceChild(img.Parent(), img, link)
 	}
+	for _, block := range plantuml {
+		var code bytes.Buffer
+		for i := 0; i < block.Lines().Len(); i++ {
+			line := block.Lines().At(i)
+			code.Write(line.Value(src))
+		}
+		// A diagram that cannot be rendered stays a code block.
+		file := d.render(code.String())
+		if file == "" {
+			continue
+		}
+		p.Files[file] = `"` + strings.TrimSuffix(path.Base(file), ".svg") + `"`
+		link := ast.NewLink()
+		link.Destination = []byte(p.MediaURL(file))
+		link.AppendChild(link, ast.NewString([]byte("PlantUML 图")))
+		para := ast.NewParagraph()
+		para.AppendChild(para, ast.NewImage(link))
+		block.Parent().ReplaceChild(block.Parent(), block, para)
+	}
 	var buf bytes.Buffer
 	if err = md.Renderer().Render(&buf, src, doc); err != nil {
 		return err
@@ -185,9 +215,14 @@ func (p *Article) render(root string) error {
 }
 
 // read parses one Markdown file. It returns nil for drafts.
-func read(root, file, kind string) (*Article, error) {
+func read(root, file, kind string, d *diagrams) (*Article, error) {
 	f, err := os.OpenInRoot(root, file)
 	if err != nil {
+		return nil, err
+	}
+	info, err := f.Stat()
+	if err != nil {
+		f.Close()
 		return nil, err
 	}
 	b, err := io.ReadAll(io.LimitReader(f, maxArticle+1))
@@ -202,13 +237,13 @@ func read(root, file, kind string) (*Article, error) {
 	if m == nil {
 		return nil, errors.New("缺少以 --- 包围的文章头")
 	}
-	p := &Article{Kind: kind, File: file, Body: string(b[m[1]:]), Files: map[string]string{}}
+	p := &Article{Kind: kind, File: file, Body: string(b[m[1]:]), Files: map[string]string{}, Modified: info.ModTime()}
 	if m[2] >= 0 {
-		d := yaml.NewDecoder(bytes.NewReader(b[m[2]:m[3]]))
+		dec := yaml.NewDecoder(bytes.NewReader(b[m[2]:m[3]]))
 		// Unknown fields fail loudly, so a misspelled password_hash or draft
 		// can never publish an article by accident.
-		d.KnownFields(true)
-		if err = d.Decode(p); err != nil && err != io.EOF {
+		dec.KnownFields(true)
+		if err = dec.Decode(p); err != nil && err != io.EOF {
 			return nil, fmt.Errorf("文章头无效：%v", err)
 		}
 	}
@@ -229,7 +264,7 @@ func read(root, file, kind string) (*Article, error) {
 			return nil, errors.New("password_hash 不是有效的 bcrypt 哈希")
 		}
 	}
-	if err = p.render(root); err != nil {
+	if err = p.render(root, d); err != nil {
 		return nil, err
 	}
 	if p.Cover != "" {
@@ -242,8 +277,8 @@ func read(root, file, kind string) (*Article, error) {
 	return p, nil
 }
 
-// parse reads a published tree.
-func parse(root, rev string) (*Index, error) {
+// parse reads a published tree. d renders PlantUML blocks; nil keeps them as code.
+func parse(root, rev string, d *diagrams) (*Index, error) {
 	idx := &Index{Root: root, Revision: rev, BySlug: map[string]*Article{}}
 	for _, kind := range Kinds {
 		entries, err := os.ReadDir(path.Join(root, kind))
@@ -258,7 +293,7 @@ func parse(root, rev string) (*Index, error) {
 				continue
 			}
 			file := kind + "/" + e.Name()
-			p, err := read(root, file, kind)
+			p, err := read(root, file, kind, d)
 			if err != nil {
 				return nil, fmt.Errorf("%s：%w", file, err)
 			}

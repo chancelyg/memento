@@ -17,22 +17,19 @@ import (
 func TestAgentScopesAndModeration(t *testing.T) {
 	c := setup(t)
 	c.content()
-	endpoints := []struct{ scope, method, url string }{
-		{"favorites", "GET", "/api/auth/verify"}, {"diaries", "GET", "/api/diaries"},
-		{"site", "GET", "/api/settings/site"}, {"refresh", "POST", "/api/refresh"}, {"comments", "GET", "/api/comments/pending"},
-	}
+	endpoints := [][2]string{{"GET", "/api/auth/verify"}, {"GET", "/api/diaries"}, {"GET", "/api/settings/site"}, {"POST", "/api/refresh"}, {"GET", "/api/comments/pending"}}
 	c.login()
+	// Any key reaches every API; a session does not stand in for one.
 	for _, ep := range endpoints {
-		for _, other := range endpoints {
-			want := 401
-			if ep.scope == other.scope {
-				want = 200
-			}
-			if got := c.send(ep.method, ep.url, "", other.scope, "").Code; got != want {
-				t.Fatalf("%s with %s: %d", ep.url, other.scope, got)
+		for _, key := range []string{"memento_site", "memento_diaries"} {
+			if got := c.send(ep[0], ep[1], "", key, "").Code; got != 200 {
+				t.Fatalf("%s with %s: %d", ep[1], key, got)
 			}
 		}
-		c.expect(ep.method, ep.url, "", 401)
+		if got := c.send(ep[0], ep[1], "", "memento_other", "").Code; got != 401 {
+			t.Fatalf("%s with an unknown key: %d", ep[1], got)
+		}
+		c.expect(ep[0], ep[1], "", 401)
 	}
 	c.expect("POST", "/p/posts/comments", `{"body":"owner"}`, 201)
 	cookie := c.cookie
@@ -43,7 +40,7 @@ func TestAgentScopesAndModeration(t *testing.T) {
 	body := `{"author":"guest","body":"reply","parent":1}`
 	c.expect("POST", path, body, 201)
 	c.expect("POST", path, body, 429)
-	if !strings.Contains(c.send("GET", "/api/comments/pending", "", "comments", "").Body.String(), `"pending":1`) {
+	if !strings.Contains(c.send("GET", "/api/comments/pending", "", "memento_comments", "").Body.String(), `"pending":1`) {
 		t.Fatal("wrong pending count")
 	}
 	c.expect("POST", "/private/comments/2", `{"status":"approved"}`, 401)
@@ -62,14 +59,14 @@ func TestPosterUpload(t *testing.T) {
 	gif := "GIF89atest"
 	const path = "/api/favorites/1/image"
 	c.expect("POST", path, png, 401)
-	if c.send("POST", path, png, "favorites", "").Code != 404 {
+	if c.send("POST", path, png, "memento_favorites", "").Code != 404 {
 		t.Fatal("missing item")
 	}
 	payload := httpx.Marshal(httpx.Object{"type": "movie", "name": "Example", "image_base64": base64.StdEncoding.EncodeToString([]byte(png))})
-	if c.send("POST", "/api/favorites", payload, "favorites", "").Code != 201 {
+	if c.send("POST", "/api/favorites", payload, "memento_favorites", "").Code != 201 {
 		t.Fatal("create")
 	}
-	if c.send("POST", path, gif, "favorites", "").Code != 200 || c.expect("GET", path, "", 200) != gif {
+	if c.send("POST", path, gif, "memento_favorites", "").Code != 200 || c.expect("GET", path, "", 200) != gif {
 		t.Fatal("raw image")
 	}
 	for _, tc := range []struct {
@@ -84,7 +81,7 @@ func TestPosterUpload(t *testing.T) {
 		data := "--test\r\nContent-Disposition: form-data; name=\"" + tc.name + "\"; filename=\"poster\"\r\n\r\n" + tc.body + "\r\n--test--\r\n"
 		r := httptest.NewRequest("POST", path, strings.NewReader(data))
 		r.Header.Set("Content-Type", tc.mime)
-		r.Header.Set("X-API-Key", "favorites")
+		r.Header.Set("X-API-Key", "memento_favorites")
 		w := httptest.NewRecorder()
 		c.h.ServeHTTP(w, r)
 		if w.Code != tc.status {
@@ -176,7 +173,7 @@ func TestOfflineCLIAndRefresh(t *testing.T) {
 	if Run(args) == nil {
 		t.Fatal("invalid refresh")
 	}
-	if c.send("POST", "/api/refresh", "", "refresh", "").Code != 409 {
+	if c.send("POST", "/api/refresh", "", "memento_refresh", "").Code != 409 {
 		t.Fatal("refresh must fail closed")
 	}
 	c.expect("GET", "/p/posts", "", 200)

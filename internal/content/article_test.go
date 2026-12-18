@@ -25,7 +25,7 @@ func TestParseRelativeImages(t *testing.T) {
 	write(t, root, "posts/初夏 散步.md", "---\ntitle: 初夏\nslug: summer\ndate: 2026-06-12\ncategories: [生活]\ncover: .assets/a.png\n---\n![湖](.assets/a.png) ![lost](/imgs/old.png) ![r](https://img.example/x.png)\n")
 	write(t, root, "posts/.assets/a.png", png)
 	write(t, root, "posts/.assets/unused.png", png)
-	idx, err := parse(root, "r1")
+	idx, err := parse(root, "r1", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestParseRejects(t *testing.T) {
 		root := t.TempDir()
 		write(t, root, "notes/doc.md", doc)
 		write(t, root, "notes/note.txt", "text")
-		if _, err := parse(root, "r"); err == nil || !strings.Contains(err.Error(), "notes/doc.md") {
+		if _, err := parse(root, "r", nil); err == nil || !strings.Contains(err.Error(), "notes/doc.md") {
 			t.Error(name, err)
 		}
 	}
@@ -59,7 +59,7 @@ func TestParseRejects(t *testing.T) {
 	write(t, root, "posts/a.md", "---\ntitle: a\nslug: same\ndate: 2026-01-01\n---\n")
 	write(t, root, "notes/b.md", "---\ntitle: b\nslug: same\ndate: 2026-01-01\n---\n")
 	write(t, root, "posts/c.md", "---\ntitle: c\nslug: c\ndate: 2026-01-01\ndraft: true\n---\n![x](missing.png)")
-	if _, err := parse(root, "r"); err == nil || !strings.Contains(err.Error(), "重复") {
+	if _, err := parse(root, "r", nil); err == nil || !strings.Contains(err.Error(), "重复") {
 		t.Fatal(err)
 	}
 }

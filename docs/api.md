@@ -2,17 +2,19 @@
 
 本文说明外部程序可调用的接口、所需密钥和错误处理。浏览器后台使用管理员会话，不在本文范围，见[设计约束](design.md#访问身份)。
 
-密钥在后台「管理 → 运行设置」中按用途生成、轮换或停用，每个用途一把，新密钥只显示一次。给工具只分发它需要的那一把，例如读书工具只需 favorites。
+密钥在后台「后台管理 → API 密钥」中生成，可以有多把，每把有名称和有效期（30、90、180 天或不过期）。密钥以 `memento_` 开头，只在生成时显示一次；不能修改，要更换就新建一把、改好工具后删除旧的。过期或删除的密钥立即失效。
 
-以下路径相对于站点地址。公开读取无需认证；其他请求把对应密钥放在 `X-API-Key` 请求头里。不要放进 URL、命令行历史或调试日志。
+以下路径相对于站点地址。公开读取无需认证；其他请求把密钥放在 `X-API-Key` 请求头里。不要放进 URL、命令行历史或调试日志。
 
-| 用途 | 可以做什么 |
+每把密钥都可以调用下表全部接口。给每个工具单独生成一把，方便单独停用。
+
+| 接口 | 可以做什么 |
 | --- | --- |
-| favorites | [创建、修改和删除收藏](#收藏)，更换海报 |
-| diaries | [查询日记](#日记只读) |
-| comments | `GET /api/comments/pending`，返回待审核数 pending 和最新 ID latest_id |
-| refresh | `POST /api/refresh`，[刷新内容](../README.md#刷新后仍然是旧文章) |
-| site | `GET` 或 `PUT /api/settings/site`，读取或部分更新 name、welcome、slogan、contact、icon |
+| 收藏 | [创建、修改和删除收藏](#收藏)，更换海报 |
+| 日记 | [查询日记](#日记只读) |
+| `GET /api/comments/pending` | 返回待审核数 pending 和最新 ID latest_id |
+| `POST /api/refresh` | [刷新内容](../README.md#刷新后仍然是旧文章) |
+| `GET` 或 `PUT /api/settings/site` | 读取或部分更新 name、welcome、slogan、contact、icon |
 
 site 不能修改私人资料。icon 必须是与站点同源的地址。
 
@@ -40,7 +42,7 @@ GET /api/favorites?type=book&q=Walden
 
 ### 创建一项收藏
 
-带上 favorites 密钥，向 `POST /api/favorites` 发送：
+带上密钥，向 `POST /api/favorites` 发送：
 
 ```json
 {
@@ -63,11 +65,11 @@ GET /api/favorites?type=book&q=Walden
 
 单独换图用 `POST /api/favorites/{id}/image`，发送原始字节或 multipart 的 image 字段。确认不再需要时，`DELETE /api/favorites/{id}` 会直接删除记录。
 
-`GET /api/auth/verify` 只用于验证 favorites 密钥，不是通用登录检查。
+`GET /api/auth/verify` 用于检查密钥是否有效，不是通用登录检查。
 
 ## 日记只读
 
-需要独立的 diaries 密钥。例如，查找一月里写到“散步”的记录：
+需要密钥。例如，查找一月里写到“散步”的记录：
 
 ```http
 GET /api/diaries?start_date=2026-01-01&end_date=2026-01-31&q=散步&sort=asc
@@ -86,7 +88,7 @@ GET /api/diaries?start_date=2026-01-01&end_date=2026-01-31&q=散步&sort=asc
 | 状态 | 处理方式 |
 | --- | --- |
 | 400 | 核对字段、图片格式、日期范围和分页参数。 |
-| 401、403 | 核对密钥用途与访问权限，不换用管理员密码。 |
+| 401、403 | 核对密钥是否已过期或被删除，不换用管理员密码。 |
 | 404、405 | 分别检查目标是否存在、该路径是否接受请求方法。 |
 | 409 | 刷新失败，`error` 给出出错的文件和原因，网站仍是上一版。修正后再刷新。 |
 | 429 | 等待限速窗口过去。 |

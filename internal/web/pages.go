@@ -70,7 +70,7 @@ func (a *Server) commentPage(v *view, r *http.Request, slug string) {
 	}
 }
 
-var labels = map[string]string{"posts": "长文", "notes": "短文", "refs": "参考", "pages": "页面", "archive": "归档", "login": "登录", "profile": "个人信息", "diary": "日记", "admin": "管理", "search": "搜索", "favorites": "收藏", "home": "首页"}
+var labels = map[string]string{"posts": "长文", "notes": "短文", "refs": "参考", "pages": "页面", "archive": "归档", "login": "登录", "profile": "账户设置", "diary": "日记", "admin": "后台管理", "search": "搜索", "favorites": "收藏", "home": "首页"}
 
 type link struct {
 	Title, URL string
@@ -95,29 +95,55 @@ type view struct {
 	Locked, Private, Panorama, MustChange, TOTP                                            bool
 	Total, Count                                                                           int
 	Runtime                                                                                runtime
+	Keys                                                                                   []apiKey
+	Lifetimes                                                                              []int
+	NavItems                                                                               []navItem
+}
+
+// navItem is one row of the navigation editor.
+type navItem struct {
+	Key, Label string
+	On         bool
+}
+
+var navLabels = map[string]string{"home": "首页", "posts": "长文", "notes": "短文", "refs": "参考", "favorites": "收藏", "diary": "日记", "pages": "关于"}
+
+// navItems lists the shown entries in order, then the hidden ones.
+func navItems(value string) []navItem {
+	if strings.TrimSpace(value) == "" {
+		value = setting.Navigation
+	}
+	var out []navItem
+	shown := map[string]bool{}
+	for _, key := range strings.Fields(value) {
+		out = append(out, navItem{key, navLabels[key], true})
+		shown[key] = true
+	}
+	for _, key := range strings.Fields(setting.Navigation) {
+		if !shown[key] {
+			out = append(out, navItem{key, navLabels[key], false})
+		}
+	}
+	return out
 }
 
 // runtime is what the administration page shows of the stored configuration.
 type runtime struct {
-	Origin, Zone, Repository, Branch, DeployKey string
-	TTL                                         int
-	Webhook                                     bool
-	Keys                                        []keyState
+	Origin, Zone, Repository, Branch, DeployKey, PlantUML, Hook string
+	TTL                                                         int
+	Webhook, SSH                                                bool
 }
 
-type keyState struct {
-	Scope, Label string
-	Set          bool
+// apiKey is one row of the key list, dated in the site's time zone.
+type apiKey struct {
+	ID                             int64
+	Name, Prefix, Created, Expires string
+	Expired                        bool
 }
-
-var keyLabels = map[string]string{"favorites": "收藏", "diaries": "日记（只读）", "comments": "待审评论数", "refresh": "刷新内容", "site": "站点信息"}
 
 func runtimeView(c config.Security) runtime {
-	v := runtime{Origin: c.Origin, Zone: c.Zone, Repository: c.Repository, Branch: c.Branch, TTL: c.TTL, Webhook: c.Webhook != ""}
+	v := runtime{Origin: c.Origin, Zone: c.Zone, Repository: c.Repository, Branch: c.Branch, PlantUML: c.PlantUML, TTL: c.TTL, Webhook: c.Webhook != "", SSH: config.SSHRepo(c.Repository)}
 	v.DeployKey, _ = config.PublicKey(c.DeployKey)
-	for _, scope := range config.Scopes {
-		v.Keys = append(v.Keys, keyState{scope, keyLabels[scope], c.Keys[scope] != ""})
-	}
 	return v
 }
 
@@ -221,13 +247,19 @@ func (a *Server) Page(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/login?next="+id, 303)
 			return
 		}
-		if v.MustChange && id != "profile" {
-			http.Redirect(w, r, "/profile", 303)
+		if v.MustChange && id != "admin" {
+			http.Redirect(w, r, "/admin", 303)
 			return
 		}
 		v.Private = true
 		if id == "admin" {
 			v.Runtime = runtimeView(a.Config.Get())
+			v.Runtime.Hook = a.Auth.Base(r) + "/hooks/github"
+			v.NavItems = navItems(v.Site.Navigation)
+			for _, k := range a.Auth.Keys() {
+				v.Keys = append(v.Keys, apiKey{k.ID, k.Name, k.Prefix, k.CreatedDate(a.Config.Zone()), k.ExpiresDate(a.Config.Zone()), k.Expired})
+			}
+			v.Lifetimes = auth.Lifetimes
 			v.Revision = idx.Revision
 			v.Count = len(idx.Posts)
 			a.commentPage(&v, r, "")
@@ -289,7 +321,7 @@ func (a *Server) Page(w http.ResponseWriter, r *http.Request) {
 		tags := []string{}
 		seen := map[string]bool{}
 		for _, p := range idx.Posts {
-			if p.Password != "" || p.Kind == "pages" && id != "search" || id == "home" && p.Kind == "refs" {
+			if p.Password != "" || p.Kind == "pages" && id != "search" {
 				continue
 			}
 			if (id == "posts" || id == "notes" || id == "refs") && id != p.Kind || id == "search" && v.Kind != "" && v.Kind != p.Kind {
@@ -334,6 +366,9 @@ func (a *Server) Page(w http.ResponseWriter, r *http.Request) {
 			v.Panorama = v.BannerVersion != ""
 			v.Favorites, _ = a.Favorites.List("", "", 1, 6)
 			v.Comments = a.Comments.List("", false, -1, 0)
+			// Recently written: long and short posts, columns and references,
+			// by when their files last changed.
+			sort.SliceStable(v.Articles, func(i, j int) bool { return v.Articles[i].Modified.After(v.Articles[j].Modified) })
 			v.Articles = v.Articles[:min(6, len(v.Articles))]
 		}
 		if id == "posts" || id == "search" {

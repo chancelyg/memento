@@ -39,11 +39,16 @@ func setup(t *testing.T) *client {
 	dir := t.TempDir()
 	hash, e := bcrypt.GenerateFromPassword([]byte("test"), bcrypt.MinCost)
 	httpx.Check(e)
-	cfg := config.Security{Username: "admin", Hash: string(hash), TOTP: base32.StdEncoding.EncodeToString(make([]byte, 20)), Zone: "Asia/Shanghai", TTL: 7, Secret: config.Token(), Keys: map[string]string{"diaries": auth.Digest("diaries"), "favorites": auth.Digest("favorites"), "site": auth.Digest("site"), "refresh": auth.Digest("refresh"), "comments": auth.Digest("comments")}}
+	cfg := config.Security{Username: "admin", Hash: string(hash), TOTP: base32.StdEncoding.EncodeToString(make([]byte, 20)), Zone: "Asia/Shanghai", TTL: 7, Secret: config.Token()}
 	db, e := database.Open(dir, true)
 	httpx.Check(e)
 	_, e = db.Exec("INSERT INTO config VALUES(1,?,?)", httpx.Marshal(cfg), httpx.Marshal(setting.Site{Name: "Memento", Nickname: "admin"}))
 	httpx.Check(e)
+	// Every key is valid for all of /api/; the names only keep tests readable.
+	for _, name := range []string{"diaries", "favorites", "site", "refresh", "comments"} {
+		_, e = db.Exec("INSERT INTO api_keys(name,prefix,digest,created) VALUES(?,?,?,0)", name, name, auth.Digest(auth.KeyPrefix+name))
+		httpx.Check(e)
+	}
 	httpx.Check(db.Close())
 	a, e := openApp(dir)
 	if e != nil {
@@ -228,7 +233,7 @@ func TestSessionsAndDiary(t *testing.T) {
 	if field(c.expect("POST", d, payload, 201), "create_date") != field(second, "create_date") {
 		t.Fatal("reuse")
 	}
-	if c.send("GET", "/api/diaries", "", "site", "").Code != 401 || c.send("GET", "/api/diaries", "", "diaries", "").Code != 200 {
+	if c.send("GET", "/api/diaries", "", "memento_wrong", "").Code != 401 || c.send("GET", "/api/diaries", "", "memento_diaries", "").Code != 200 {
 		t.Fatal("scope")
 	}
 	var wg sync.WaitGroup
@@ -254,11 +259,11 @@ func TestFavorites(t *testing.T) {
 	c.login()
 	c.expect("POST", p, payload, 401)
 	for _, bad := range []string{"", ",\"image_url\":\"http://127.0.0.1:1/\""} {
-		if c.send("POST", p, `{"type":"movie","name":"x"`+bad+"}", "favorites", "").Code != 400 {
+		if c.send("POST", p, `{"type":"movie","name":"x"`+bad+"}", "memento_favorites", "").Code != 400 {
 			t.Fatal("invalid image")
 		}
 	}
-	if c.send("POST", p, payload, "favorites", "").Code != 201 {
+	if c.send("POST", p, payload, "memento_favorites", "").Code != 201 {
 		t.Fatal("create")
 	}
 	c.expect("PUT", "/private/favorites/1", `{"extra":{"pages":10}}`, 200)

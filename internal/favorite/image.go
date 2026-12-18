@@ -103,7 +103,7 @@ func imageInput(ctx context.Context, m httpx.Object, required bool) ([]byte, boo
 }
 
 func (a *Service) Upload(w http.ResponseWriter, r *http.Request) {
-	if !a.Auth.Key(w, r, "favorites") {
+	if !a.Auth.Key(w, r) {
 		return
 	}
 	var reader io.Reader = r.Body

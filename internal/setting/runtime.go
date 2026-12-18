@@ -4,10 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
-	"slices"
 	"strings"
-
-	"github.com/go-chi/chi/v5"
 
 	"github.com/chancelyg/memento/internal/auth"
 	"github.com/chancelyg/memento/internal/config"
@@ -28,28 +25,42 @@ var errMissing = errors.New("repository required")
 // Runtime edits the deployment settings kept in the database. Secrets are
 // generated here and returned once; only their digests or values are stored.
 func (a *Service) Runtime(w http.ResponseWriter, r *http.Request) {
-	if !a.Auth.Authorize(w, r, "") {
+	if !a.Auth.Authorize(w, r) {
 		return
 	}
 	out := httpx.Object{}
 	var err error
 	switch {
 	case r.URL.Path == "/private/settings/runtime" && r.Method == "PUT":
+		// Each settings card sends only its own fields; absent ones keep
+		// their value. Repository and branch belong together.
 		var req struct {
-			Origin, Zone, Repository, Branch string
-			TTL                              int
+			Origin, Zone, Repository, Branch, PlantUML *string
+			TTL                                        *int
 		}
-		if !httpx.Decode(r, &req) {
+		if !httpx.Decode(r, &req) || req.Branch != nil && req.Repository == nil {
 			httpx.Fail(w, 400)
 			return
 		}
 		err = a.Auth.Config.Update(func(c *config.Security, _ *sql.Tx) error {
-			c.Origin = strings.TrimSuffix(strings.TrimSpace(req.Origin), "/")
-			c.Zone = strings.TrimSpace(req.Zone)
-			c.TTL = req.TTL
-			repo, branch := strings.TrimSpace(req.Repository), strings.TrimSpace(req.Branch)
-			if branch == "" {
-				branch = "main"
+			if req.Origin != nil {
+				c.Origin = strings.TrimSuffix(strings.TrimSpace(*req.Origin), "/")
+			}
+			if req.Zone != nil {
+				c.Zone = strings.TrimSpace(*req.Zone)
+			}
+			if req.TTL != nil {
+				c.TTL = *req.TTL
+			}
+			if req.PlantUML != nil {
+				c.PlantUML = strings.TrimSuffix(strings.TrimSpace(*req.PlantUML), "/")
+			}
+			if req.Repository == nil {
+				return nil
+			}
+			repo, branch := strings.TrimSpace(*req.Repository), "main"
+			if req.Branch != nil && strings.TrimSpace(*req.Branch) != "" {
+				branch = strings.TrimSpace(*req.Branch)
 			}
 			if repo == "" {
 				c.Repository, c.Branch, c.Webhook = "", "main", ""
@@ -88,25 +99,6 @@ func (a *Service) Runtime(w http.ResponseWriter, r *http.Request) {
 			}
 			return nil
 		})
-	case strings.HasPrefix(r.URL.Path, "/private/settings/keys/"):
-		scope := chi.URLParam(r, "scope")
-		if !slices.Contains(config.Scopes, scope) || r.Method != "POST" && r.Method != "DELETE" {
-			httpx.Fail(w, 404)
-			return
-		}
-		err = a.Auth.Config.Update(func(c *config.Security, _ *sql.Tx) error {
-			if c.Keys == nil {
-				c.Keys = map[string]string{}
-			}
-			if r.Method == "DELETE" {
-				delete(c.Keys, scope)
-				return nil
-			}
-			key := auth.Token()
-			c.Keys[scope] = auth.Digest(key)
-			out["key"] = key
-			return nil
-		})
 	case r.URL.Path != "/private/settings/runtime" || r.Method != "GET":
 		httpx.Fail(w, 405)
 		return
@@ -116,11 +108,7 @@ func (a *Service) Runtime(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := a.Auth.Config.Get()
-	keys := httpx.Object{}
-	for _, scope := range config.Scopes {
-		keys[scope] = c.Keys[scope] != ""
-	}
-	out["origin"], out["zone"], out["ttl"], out["repository"], out["branch"], out["keys"] = c.Origin, c.Zone, c.TTL, c.Repository, c.Branch, keys
+	out["origin"], out["zone"], out["ttl"], out["repository"], out["branch"], out["plantuml"] = c.Origin, c.Zone, c.TTL, c.Repository, c.Branch, c.PlantUML
 	out["deploy_key"], _ = config.PublicKey(c.DeployKey)
 	httpx.Reply(w, 200, out)
 }

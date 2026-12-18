@@ -34,14 +34,6 @@ func Token() string { return config.Token() }
 func Digest(s string) string { x := sha256.Sum256([]byte(s)); return hex.EncodeToString(x[:]) }
 func Equal(a, b string) bool { return a != "" && subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }
 
-func (a *Service) Key(w http.ResponseWriter, r *http.Request, scope string) bool {
-	if len(r.Header.Values("X-API-Key")) != 1 || !Equal(a.Config.Get().Keys[scope], Digest(r.Header.Get("X-API-Key"))) {
-		httpx.Fail(w, 401)
-		return false
-	}
-	return true
-}
-
 // sessionHash binds stored tokens to the credentials, so changing the username,
 // password or TOTP secret invalidates every session and pending challenge.
 func sessionHash(c config.Security, raw string) string {
@@ -86,9 +78,11 @@ func (a *Service) Base(r *http.Request) string {
 	return scheme + "://" + r.Host
 }
 
-func (a *Service) Authorize(w http.ResponseWriter, r *http.Request, scope string) bool {
+// Authorize admits an API key on /api/ paths and the owner's session
+// elsewhere; the two never stand in for each other.
+func (a *Service) Authorize(w http.ResponseWriter, r *http.Request) bool {
 	if strings.HasPrefix(r.URL.Path, "/api/") {
-		return a.Key(w, r, scope)
+		return a.Key(w, r)
 	}
 	csrf := a.CSRF(r)
 	if csrf == "" {
@@ -158,7 +152,7 @@ func (a *Service) started(w http.ResponseWriter, r *http.Request, c config.Secur
 func (a *Service) Session(w http.ResponseWriter, r *http.Request) {
 	c := a.Config.Get()
 	if r.Method != "POST" {
-		if !a.Authorize(w, r, "") {
+		if !a.Authorize(w, r) {
 			return
 		}
 		if r.Method == "DELETE" {

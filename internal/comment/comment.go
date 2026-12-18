@@ -44,7 +44,7 @@ func (a *Service) List(slug string, admin bool, limit, offset int) []Comment {
  coalesce(p.author,''),coalesce(p.owner,0),coalesce(substr(p.body,1,110),''),
  CASE WHEN p.id IS NULL OR ?='' THEN 0 ELSE (SELECT count(*) FROM comments newer WHERE newer.slug=c.slug AND newer.status='approved' AND newer.id>p.id) END
  FROM comments c LEFT JOIN comments p ON p.id=c.parent AND p.slug=c.slug AND p.status='approved'
- WHERE (?='' OR c.slug=?) AND (? OR c.status='approved') ORDER BY c.id DESC LIMIT ? OFFSET ?`, slug, slug, slug, admin, limit, offset)
+ WHERE (?='' OR c.slug=?) AND (? AND c.status!='rejected' OR c.status='approved') ORDER BY c.id DESC LIMIT ? OFFSET ?`, slug, slug, slug, admin, limit, offset)
 	httpx.Check(e)
 	defer rows.Close()
 	var out []Comment
@@ -87,7 +87,7 @@ func (a *Service) List(slug string, admin bool, limit, offset int) []Comment {
 }
 
 func (a *Service) Pending(w http.ResponseWriter, r *http.Request) {
-	if !a.Auth.Authorize(w, r, "comments") {
+	if !a.Auth.Authorize(w, r) {
 		return
 	}
 	var n int
@@ -114,7 +114,7 @@ func (a *Service) Submit(w http.ResponseWriter, r *http.Request) {
 	owner := a.Auth.CSRF(r) != ""
 	status := "pending"
 	if owner {
-		if !a.Auth.Authorize(w, r, "") {
+		if !a.Auth.Authorize(w, r) {
 			return
 		}
 		status = "approved"
@@ -149,7 +149,7 @@ func (a *Service) Submit(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *Service) Moderate(w http.ResponseWriter, r *http.Request) {
-	if !a.Auth.Authorize(w, r, "") {
+	if !a.Auth.Authorize(w, r) {
 		return
 	}
 	var v struct{ Status string }

@@ -41,17 +41,44 @@ func TestOpenPreservesExistingDatabase(t *testing.T) {
 	}
 }
 
-func TestMigrateBacksUpFirst(t *testing.T) {
-	dir := t.TempDir()
+// version1 creates a database as the first release left it.
+func version1(t *testing.T, dir string, setup string) {
+	t.Helper()
 	db, err := Open(dir, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.Exec("UPDATE otp SET step=7"); err != nil {
+	if _, err = db.Exec("DROP TABLE api_keys; DROP TABLE site_icon; PRAGMA user_version=1; " + setup); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
-	defer func() { migrations = nil }()
+}
+
+func TestMigrateAPIKeys(t *testing.T) {
+	dir := t.TempDir()
+	version1(t, dir, `INSERT INTO config VALUES(1,'{"Username":"admin","Keys":{"site":"abc"}}','{}')`)
+	db, err := Open(dir, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var security string
+	var keys int
+	if err = db.QueryRow("SELECT security,(SELECT count(*) FROM api_keys)+(SELECT count(*) FROM site_icon) FROM config").Scan(&security, &keys); err != nil {
+		t.Fatal(err)
+	}
+	if security != `{"Username":"admin"}` || keys != 0 {
+		t.Fatal("old keys kept:", security, keys)
+	}
+}
+
+func TestMigrateBacksUpFirst(t *testing.T) {
+	dir := t.TempDir()
+	version1(t, dir, "UPDATE otp SET step=7")
+	saved := migrations
+	defer func() { migrations = saved }()
+	var db *sql.DB
+	var err error
 
 	// A failing step rolls back and leaves version 1 in place.
 	migrations = []string{"ALTER TABLE otp ADD COLUMN note TEXT; SELECT * FROM missing"}

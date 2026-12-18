@@ -31,4 +31,11 @@ func TestUnindexedThreadHiddenFromHome(t *testing.T) {
 	if rows := svc.List("", true, 30, 0); len(rows) != 1 || rows[0].Author != "站长" {
 		t.Error("missing thread in moderation")
 	}
+	if _, err = db.Exec(`INSERT INTO comments(slug,author,body,status,owner,created) VALUES('missing','甲','a','pending',0,'2025-01-02'),('missing','乙','b','rejected',0,'2025-01-03')`); err != nil {
+		t.Fatal(err)
+	}
+	// Discarded comments leave the moderation list.
+	if rows := svc.List("", true, 30, 0); len(rows) != 2 || rows[0].Author != "甲" {
+		t.Error("moderation list", rows)
+	}
 }

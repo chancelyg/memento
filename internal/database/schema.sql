@@ -1,4 +1,4 @@
-PRAGMA user_version=1;
+PRAGMA user_version=3;
 CREATE TABLE config(id INTEGER PRIMARY KEY CHECK(id=1), security TEXT NOT NULL, site TEXT NOT NULL);
 CREATE TABLE sessions(token TEXT PRIMARY KEY, csrf TEXT NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE challenges(token TEXT PRIMARY KEY, expires INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0);
@@ -28,3 +28,5 @@ CREATE INDEX idx_favorites_type ON favorites(type);
 CREATE INDEX idx_favorites_sort ON favorites(sort_date DESC, id DESC);
 CREATE TABLE diaries(id INTEGER PRIMARY KEY AUTOINCREMENT, content TEXT NOT NULL, create_date TEXT NOT NULL, created_at TEXT, updated_at TEXT, version INTEGER NOT NULL DEFAULT 1 CHECK(version>0), deleted_at TEXT);
 CREATE INDEX diary_date ON diaries(create_date DESC,id DESC) WHERE deleted_at IS NULL;
+CREATE TABLE api_keys(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, prefix TEXT NOT NULL, digest TEXT NOT NULL UNIQUE, created INTEGER NOT NULL, expires INTEGER);
+CREATE TABLE site_icon(id INTEGER PRIMARY KEY CHECK(id=1), revision TEXT NOT NULL, image BLOB NOT NULL);

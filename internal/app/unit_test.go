@@ -123,7 +123,18 @@ func TestContentPromotion(t *testing.T) {
 		c.a.Content.Wait()
 		return code
 	}
+	// An older article keeps the time of its own last commit.
+	old := time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
+	httpx.Check(os.WriteFile(filepath.Join(src, "posts", "two.md"), []byte("---\nslug: two\ntitle: Two\ndate: 2019-01-01\n---\nold"), 0600))
+	run("add", "posts")
+	t.Setenv("GIT_COMMITTER_DATE", old.Format(time.RFC3339))
+	run("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "old")
+	t.Setenv("GIT_COMMITTER_DATE", "")
 	first := commit("---\nslug: one\ntitle: First\ndate: 2024-02-01\n---\nhello")
+	// A cache left by a release that fetched shallowly is deepened.
+	cache := filepath.Join(c.a.Content.Dir, "knowledge.git")
+	run("init", "--bare", "--quiet", cache)
+	run("--git-dir", cache, "fetch", "--quiet", "--depth=1", "file://"+src, "+refs/heads/main:refs/heads/main")
 	if publish(first) != 202 || c.a.Content.Current().Revision != first {
 		t.Fatal("first promotion failed")
 	}
@@ -142,6 +153,13 @@ func TestContentPromotion(t *testing.T) {
 	}
 	if c.a.Content.Current().BySlug["one"].Title != "Updated" {
 		t.Fatal("content")
+	}
+	idx := c.a.Content.Current()
+	if !idx.BySlug["two"].Modified.Equal(old) || idx.BySlug["one"].Modified.Before(old.AddDate(1, 0, 0)) {
+		t.Fatal("modification times", idx.BySlug["two"].Modified, idx.BySlug["one"].Modified)
+	}
+	if _, err := os.Stat(filepath.Join(cache, "shallow")); err == nil {
+		t.Fatal("cache still shallow")
 	}
 	if keys, _ := filepath.Glob(filepath.Join(c.a.Content.Dir, ".deploy-key-*")); len(keys) != 0 {
 		t.Fatal("deploy key left on disk")

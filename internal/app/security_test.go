@@ -40,10 +40,10 @@ func TestAccessBoundaries(t *testing.T) {
 	if strings.Contains(c.expect("GET", "/", "", 200), "<script>alert") {
 		t.Fatal("unescaped HTML")
 	}
-	if strings.Contains(c.send("GET", "/api/settings/site", "", "site", "").Body.String(), "private@example") {
+	if strings.Contains(c.send("GET", "/api/settings/site", "", "memento_site", "").Body.String(), "private@example") {
 		t.Fatal("private field")
 	}
-	if c.send("PUT", "/api/settings/site", `{"email":"new"}`, "site", "").Code != 400 {
+	if c.send("PUT", "/api/settings/site", `{"email":"new"}`, "memento_site", "").Code != 400 {
 		t.Fatal("scope")
 	}
 	c.csrf = ""

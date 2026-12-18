@@ -69,7 +69,7 @@ func (a *Service) Site() Site {
 }
 
 func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
-	if !a.Auth.Authorize(w, r, "site") {
+	if !a.Auth.Authorize(w, r) {
 		return
 	}
 	external := strings.HasPrefix(r.URL.Path, "/api/")

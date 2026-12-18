@@ -90,7 +90,7 @@ func nextDate(latest sql.NullString, today time.Time) (string, bool) {
 }
 
 func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
-	if !a.Auth.Authorize(w, r, "diaries") {
+	if !a.Auth.Authorize(w, r) {
 		return
 	}
 	id := httpx.ID(r)

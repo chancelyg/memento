@@ -26,12 +26,14 @@ import (
 type Security struct {
 	Origin, Username, Hash, TOTP, Zone string
 	TTL                                int
-	Keys                               map[string]string
 	// Repository is a clone URL: https://, ssh:// or user@host:path.
 	Repository, Branch, Webhook string
 	// DeployKey is an unencrypted OpenSSH private key for SSH repositories.
 	// It is never sent back to a browser; only its public half is shown.
 	DeployKey string
+	// PlantUML is a PlantUML server address. When set, refreshes render
+	// plantuml code blocks of public articles to SVG through it.
+	PlantUML string
 	// Secret signs reading permits. It is independent of TOTP, which is optional.
 	Secret string
 	// MustChangePassword limits the session to changing the password.
@@ -46,9 +48,6 @@ func Token() string {
 	}
 	return hex.EncodeToString(b)
 }
-
-// Scopes lists the purposes an API key can be issued for.
-var Scopes = []string{"favorites", "diaries", "comments", "refresh", "site"}
 
 func ValidOrigin(s string) bool {
 	u, e := url.Parse(s)
@@ -83,6 +82,9 @@ func Validate(c Security) error {
 	if c.Repository != "" && (!ValidRepo(c) || len(c.Webhook) < 32) {
 		return errors.New("invalid repository configuration")
 	}
+	if c.PlantUML != "" && !ValidPlantUML(c.PlantUML) {
+		return errors.New("invalid PlantUML server")
+	}
 	if c.DeployKey != "" {
 		if _, err := PublicKey(c.DeployKey); err != nil {
 			return err
@@ -108,6 +110,14 @@ var (
 // so no other Git transport (file, ext) can be reached from the settings.
 func ValidRepo(c Security) bool {
 	return (httpsRepo.MatchString(c.Repository) || SSHRepo(c.Repository)) && branchRE.MatchString(c.Branch)
+}
+
+// ValidPlantUML accepts an HTTP(S) server address without credentials,
+// query or trailing slash, such as https://www.plantuml.com/plantuml.
+func ValidPlantUML(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Hostname() != "" && u.User == nil &&
+		u.RawQuery == "" && u.Fragment == "" && !strings.HasSuffix(s, "/") && !strings.ContainsAny(s, " \t\r\n?#") && len(s) <= 200
 }
 
 // SSHRepo reports whether url is fetched over SSH.
@@ -173,15 +183,6 @@ type Store struct {
 	p  atomic.Pointer[snapshot]
 }
 
-func clone(c Security) Security {
-	keys := make(map[string]string, len(c.Keys))
-	for k, v := range c.Keys {
-		keys[k] = v
-	}
-	c.Keys = keys
-	return c
-}
-
 // Load reads and validates the stored configuration.
 func Load(db *sql.DB) (*Store, error) {
 	s := &Store{DB: db}
@@ -215,12 +216,12 @@ func (s *Store) publish(c Security) error {
 	if err != nil {
 		return err
 	}
-	s.p.Store(&snapshot{clone(c), zone})
+	s.p.Store(&snapshot{c, zone})
 	return nil
 }
 
 // Get returns a copy of the current configuration.
-func (s *Store) Get() Security { return clone(s.p.Load().security) }
+func (s *Store) Get() Security { return s.p.Load().security }
 
 func (s *Store) Zone() *time.Location { return s.p.Load().zone }
 

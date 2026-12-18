@@ -44,7 +44,7 @@ func NewTOTP() string {
 // Account changes the administrator's own credentials. Every change revokes
 // all sessions and signs the current browser in again.
 func (a *Service) Account(w http.ResponseWriter, r *http.Request) {
-	if !a.Authorize(w, r, "") {
+	if !a.Authorize(w, r) {
 		return
 	}
 	route := strings.TrimPrefix(r.URL.Path, "/private/account/")

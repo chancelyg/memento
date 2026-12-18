@@ -18,9 +18,11 @@ function selection(el, selected) {
   el.dataset.variant = selected ? 'secondary' : 'ghost';
   el.setAttribute('aria-pressed', String(selected));
 }
+// submit handles every form matching selector; each reports in its own output.
 function submit(selector, action) {
-  const form = $(selector);
-  if (!form) return;
+  for (const form of all(selector)) handle(form, action);
+}
+function handle(form, action) {
   form.onsubmit = async event => {
     event.preventDefault();
     if (form.dataset.busy) return;
@@ -50,7 +52,7 @@ async function request(url, method = 'GET', data, headers = {}) {
   }
   if (!res.ok) {
     if (res.status === 401 && url.startsWith('/private/')) location.assign('/login?next=' + location.pathname.slice(1));
-    if (res.status === 403 && payload.error === 'password_change_required') location.assign('/profile');
+    if (res.status === 403 && payload.error === 'password_change_required') location.assign('/admin');
     const msg = { 413: '图片超过 10 MiB。', 401: '验证失败。如验证码已用，请等待下一组并重新登录。', 403: '请求验证失败，请刷新页面。', 412: '记录已更新，请先核对最新内容。', 404: '记录不存在。', 409: '操作冲突，原数据未被替换。', 429: '请稍后再试。' };
     if (res.status === 409 && url === '/private/diaries' && method === 'POST') {
       throw Error(data.create_date ? data.create_date + ' 已有日记，请换一个日期。' : '无法继续推算日期，请手动选择日期。');
@@ -76,8 +78,35 @@ document.addEventListener('keydown', e => {
 });
 const drafts = ['memento.diary.new', 'memento.diary.edit'];
 if ($('#account')) {
-  $('#account').onclick = () => $('#account-menu').showModal();
-  $('#dismiss').onclick = () => $('#account-menu').close();
+  // Opens on hover where there is a pointer, and on click, tap or keyboard everywhere.
+  const root = $('#account-menu'), trigger = $('#account'), panel = root.querySelector('[data-popover]');
+  const items = () => all('#account-items [role=menuitem]');
+  let timer;
+  const show = open => {
+    clearTimeout(timer);
+    trigger.setAttribute('aria-expanded', String(open));
+    panel.setAttribute('aria-hidden', String(!open));
+    panel.inert = !open;
+  };
+  show(false);
+  // Touch sends no hover; a tap goes through the click handler.
+  root.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') show(true); });
+  root.addEventListener('pointerleave', e => {
+    if (e.pointerType === 'mouse' && !root.contains(document.activeElement)) timer = setTimeout(() => show(false), 200);
+  });
+  trigger.onclick = () => show(trigger.getAttribute('aria-expanded') !== 'true');
+  root.addEventListener('keydown', e => {
+    const list = items(), at = list.indexOf(document.activeElement);
+    if (e.key === 'Escape' && trigger.getAttribute('aria-expanded') === 'true') { e.stopPropagation(); show(false); trigger.focus(); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      show(true);
+      const step = e.key === 'ArrowDown' ? 1 : -1;
+      list[at < 0 ? (step > 0 ? 0 : list.length - 1) : (at + step + list.length) % list.length].focus();
+    }
+  });
+  root.addEventListener('focusout', e => { if (!root.contains(e.relatedTarget)) show(false); });
+  document.addEventListener('click', e => { if (!root.contains(e.target)) show(false); });
   $('#logout').onclick = async () => {
     try { await request('/session', 'DELETE'); }
     catch (e) { alert(e.message); return; }
@@ -89,7 +118,7 @@ if ($('#account')) {
 window.addEventListener('pageshow', e => { if (e.persisted && document.body.dataset.csrf) location.reload(); });
 let challenge;
 function signedIn(session) {
-  if (session.must_change_password) return location.replace('/profile');
+  if (session.must_change_password) return location.replace('/admin');
   const next = new URLSearchParams(location.search).get('next');
   location.replace(['diary', 'profile', 'admin'].includes(next) ? '/' + next : '/admin');
 }
@@ -113,7 +142,7 @@ async function account(path, method, data) {
 submit('#account-password', async (form, data) => {
   if (data.password !== data.confirm) throw Error('两次输入的新密码不一致。');
   await account('password', 'PUT', { current: data.current, password: data.password });
-  location.replace('/profile');
+  if ($('#tabs')) location.reload(); else location.replace('/admin');
 });
 submit('#account-username', async (_, data) => { await account('username', 'PUT', data); location.reload(); });
 submit('#totp-off', async (_, data) => { await account('totp', 'DELETE', data); location.reload(); });
@@ -132,14 +161,24 @@ submit('#totp-on', async (_, data) => {
 function once(out, label, secret) {
   out.textContent = label + '（只显示一次，请立即保存）：' + secret;
 }
-submit('#runtime', async (form, data) => {
-  const result = await request('/private/settings/runtime', 'PUT', { ...data, ttl: Number(data.ttl) });
-  form.querySelector('output').textContent = '已保存。';
-  if (result.webhook) once(form.querySelector('output'), 'Webhook 密钥', result.webhook);
+function saved(form) {
+  const out = form.querySelector('output');
+  out.textContent = '已保存';
+  setTimeout(() => { if (out.textContent === '已保存') out.textContent = ''; }, 2400);
+}
+// Runtime cards send only their own fields.
+submit('[data-runtime]', async (form, data) => {
+  if ('ttl' in data) data.ttl = Number(data.ttl);
+  const result = await request('/private/settings/runtime', 'PUT', data);
+  if (result.webhook) {
+    once(form.querySelector('output'), 'Webhook 密钥', result.webhook);
+    form.querySelector('output').append(' ', button('完成', () => location.reload(), 'outline'));
+  } else if ('repository' in data) location.reload();
+  else saved(form);
 });
 if ($('#webhook')) $('#webhook').onclick = () => act(async () => {
   if (!confirm('生成新的 Webhook 密钥？旧密钥立即失效，需要同步修改 GitHub 的设置。')) return;
-  once($('#runtime output'), 'Webhook 密钥', (await request('/private/settings/webhook', 'POST')).webhook);
+  once($('#webhook').parentElement.querySelector('output'), 'Webhook 密钥', (await request('/private/settings/webhook', 'POST')).webhook);
 });
 submit('#deploy-key', async (_, data) => {
   await request('/private/settings/deploy-key', 'PUT', { key: data.key });
@@ -155,19 +194,16 @@ if ($('#deploy-key-delete')) $('#deploy-key-delete').onclick = () => act(async (
   await request('/private/settings/deploy-key', 'DELETE');
   location.reload();
 });
-for (const el of all('[data-key]')) el.onclick = () => act(async () => {
-  if (el.textContent === '轮换' && !confirm('生成新密钥？旧密钥立即失效。')) return;
-  const result = await request('/private/settings/keys/' + el.dataset.key, 'POST');
-  const label = el.closest('.paired').firstChild;
-  const name = label.textContent.split(' · ')[0];
-  label.textContent = name + ' · 已生成';
-  once($('#keys output'), name + ' 密钥', result.key);
-  el.textContent = '轮换';
+submit('#new-key', async (form, data) => {
+  const result = await request('/private/keys', 'POST', { name: data.name, days: Number(data.days) });
+  form.reset();
+  once(form.querySelector('output'), data.name.trim() + ' 密钥', result.key);
+  form.querySelector('output').append(' ', button('完成', () => location.reload(), 'outline'));
 });
-for (const el of all('[data-revoke]')) el.onclick = () => act(async () => {
-  if (!confirm('停用这把密钥？使用它的工具将无法访问。')) return;
-  await request('/private/settings/keys/' + el.dataset.revoke, 'DELETE');
-  location.reload();
+for (const el of all('[data-delete-key]')) el.onclick = () => act(async () => {
+  if (!confirm('删除密钥「' + el.dataset.name + '」？使用它的工具将立即无法访问。')) return;
+  await request('/private/keys/' + el.dataset.deleteKey, 'DELETE');
+  el.closest('tr').remove();
 });
 submit('#unlock', async (_, data) => {
   await request(location.pathname + '/unlock', 'POST', new URLSearchParams(data));
@@ -312,7 +348,47 @@ if ($('#restore-banner')) $('#restore-banner').onclick = () => act(async () => {
 for (const radio of all('input[name="code_style"]')) radio.onchange = () => {
   document.body.dataset.code = radio.value;
 };
-submit('[data-settings]', async (_, data) => { await request('/private/settings/site', 'PUT', data); location.reload(); });
+submit('[data-settings]', async (form, data) => {
+  await request('/private/settings/site', 'PUT', data);
+  if ('nickname' in data || 'name' in data) location.reload();
+  else saved(form);
+});
+submit('#icon', async (_, data) => {
+  if (!data.picture?.size || data.picture.size > 10 * 1024 * 1024) throw Error('请选择不超过 10 MiB 的图片。');
+  await request('/private/settings/icon', 'PUT', data.picture);
+  location.reload();
+});
+if ($('#icon-delete')) $('#icon-delete').onclick = () => act(async () => {
+  if (!confirm('移除站点图标？')) return;
+  await request('/private/settings/icon', 'DELETE');
+  location.reload();
+});
+// Navigation: switches choose the entries, the arrows their order.
+if ($('#navigation')) {
+  const editor = $('#navigation .nav-editor');
+  const ends = () => {
+    const rows = all('#navigation [data-key]');
+    rows.forEach((row, i) => {
+      row.querySelector('[data-move="-1"]').disabled = i === 0;
+      row.querySelector('[data-move="1"]').disabled = i === rows.length - 1;
+    });
+  };
+  ends();
+  for (const el of all('#navigation [data-move]')) el.onclick = () => {
+    const row = el.closest('[data-key]');
+    const target = el.dataset.move === '-1' ? row.previousElementSibling : row.nextElementSibling;
+    if (!target) return;
+    if (el.dataset.move === '-1') editor.insertBefore(row, target);
+    else editor.insertBefore(target, row);
+    ends();
+    (el.disabled ? el.parentElement.querySelector('button:not(:disabled)') : el).focus();
+  };
+  submit('#navigation', async form => {
+    const keys = all('#navigation [data-key]').filter(row => row.querySelector('input').checked).map(row => row.dataset.key);
+    await request('/private/settings/site', 'PUT', { navigation: keys.join(' ') });
+    location.reload();
+  });
+}
 submit('#refresh', async () => { await request('/private/refresh', 'POST'); location.reload(); });
 async function act(action) {
   try { await action(); } catch (e) { alert(e.message); }
@@ -336,30 +412,37 @@ if ($('#tabs')) {
     if (document.hidden) return;
     try {
       const data = await request('/private/comments/pending');
-      $('#pending').textContent = data.pending ? ' · ' + data.pending : '';
+      $('#pending').textContent = data.pending || '';
+      $('#pending').hidden = !data.pending;
       if (seen !== undefined && data.latest_id > seen && enabled && 'Notification' in window && Notification.permission === 'granted') {
         const message = new Notification('有新评论待审核', { tag: 'memento-review' });
         message.onclick = () => { window.focus(); location.hash = 'review'; location.reload(); };
       }
       seen = data.latest_id;
-    } catch { $('#pending').textContent = ''; }
+    } catch { $('#pending').hidden = true; }
   }
   pending();
   window.addEventListener('focus', pending);
   function tabs() {
-    const active = all('#tabs a').find(el => el.hash && el.hash === location.hash) || $('#tabs a');
-    for (const link of all('#tabs a')) if (link.hash) {
+    // Addresses from before the redesign still land on their settings.
+    const moved = { '#manage': '#favorites', '#settings': '#site', '#runtime': '#publish', '#content': '#publish' };
+    const hash = moved[location.hash] || location.hash;
+    const active = all('#tabs a').find(el => el.hash === hash) || $('#tabs a');
+    for (const link of all('#tabs a')) {
       document.getElementById(link.getAttribute('aria-controls')).hidden = link !== active;
-      link.dataset.variant = link === active ? 'secondary' : 'outline';
+      link.dataset.variant = link === active ? 'secondary' : 'ghost';
       if (link === active) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     }
-    if ($('.pager')) $('.pager').hidden = active.hash !== '#manage';
-    for (const link of all('.pager a')) link.hash = 'manage';
+    // On narrow screens the list scrolls sideways; keep the current entry in view.
+    active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if ($('.pager')) $('.pager').hidden = active.hash !== '#favorites';
+    for (const link of all('.pager a')) link.hash = 'favorites';
   }
   tabs();
   window.addEventListener('hashchange', tabs);
   for (const el of all('[data-status]')) el.onclick = () => act(async () => {
+    if (el.dataset.status === 'rejected' && !confirm('丢弃这条留言？丢弃后不再出现在列表里。')) return;
     await request('/private/comments/' + el.parentElement.dataset.comment, 'POST', { status: el.dataset.status });
     location.reload();
   });
@@ -367,8 +450,14 @@ if ($('#tabs')) {
   form.onreset = () => {
     delete form.dataset.id;
     form.elements.poster.required = true;
-    form.previousElementSibling.textContent = '新增收藏';
-    form.parentElement.open = false;
+    form.querySelector('h3').textContent = '新增收藏';
+    form.hidden = true;
+    $('#favorite-new').hidden = false;
+  };
+  $('#favorite-new').onclick = () => {
+    form.hidden = false;
+    $('#favorite-new').hidden = true;
+    form.elements.name.focus();
   };
   for (const el of all('[data-edit]')) el.onclick = () => act(async () => {
     const item = await request('/private/favorites/' + el.dataset.edit);
@@ -378,9 +467,10 @@ if ($('#tabs')) {
       form.elements.namedItem(k).value = v == null ? '' : ['extra','genres','aka'].includes(k) ? JSON.stringify(v) : v;
     }
     form.elements.poster.required = false;
-    form.previousElementSibling.textContent = '编辑收藏';
-    form.parentElement.open = true;
-    form.scrollIntoView();
+    form.querySelector('h3').textContent = '编辑收藏';
+    form.hidden = false;
+    $('#favorite-new').hidden = true;
+    form.scrollIntoView({ block: 'start' });
   });
   for (const el of all('[data-delete]')) el.onclick = () => act(async () => {
     if (!confirm('永久删除收藏和海报？')) return;

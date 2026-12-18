@@ -179,6 +179,28 @@ figcaption { text-align: center; margin-top: .6rem; }
   border-radius: .18em;
 }
 
+/* Account and site administration */
+.identity { display: grid; min-width: 12rem; padding: .5rem .375rem .375rem; line-height: 1.35; }
+.identity strong { font-weight: 600; }
+.identity small { color: var(--muted-foreground); font-size: .8rem; }
+.account:not([hidden]), .settings:not([hidden]) { gap: 1.25rem; }
+.account h3, .settings h3 { font-weight: 600; }
+.account > h2 { margin-top: 1rem; font-size: .875rem; font-weight: 500; color: var(--muted-foreground); }
+.account footer, .settings footer { flex-wrap: wrap; gap: .75rem; }
+.account output, .settings output { color: var(--muted-foreground); font-size: .875rem; }
+.console:not([hidden]) { display: grid; gap: 2rem; }
+.console-body { display: grid; grid-template-columns: 11rem minmax(0,1fr); gap: 3rem; align-items: start; }
+.console-nav { display: grid; gap: .125rem; position: sticky; top: 1.5rem; }
+.console-nav > p { padding: 1.1rem .75rem .35rem; color: var(--muted-foreground); font-size: .75rem; font-weight: 500; }
+.console-nav > p:first-child { padding-top: 0; }
+.console-nav a { justify-content: flex-start; width: 100%; }
+.console-nav a > span { margin-left: auto; }
+.console-panels { min-width: 0; max-width: 44rem; }
+.enrol { display: flex; align-items: center; gap: 1.25rem; }
+.glyph { flex: none; width: 4rem; height: 4rem; border: 1px solid var(--border); border-radius: .75rem; background: var(--muted); object-fit: cover; }
+.nav-editor > .paired { padding-block: .4rem; border-bottom: 1px solid var(--border); }
+.nav-editor > .paired:last-child { border-bottom: 0; }
+
 @media (max-width: 60rem) {
   .masthead { flex-wrap: wrap; gap: 1rem; }
   .navigation { display: none; }
@@ -193,6 +215,13 @@ figcaption { text-align: center; margin-top: .6rem; }
   }
   .prose details { display: block; }
   .posters { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .console-body { grid-template-columns: minmax(0,1fr); gap: 1.5rem; }
+  .console-nav {
+    position: static; display: flex; gap: .25rem; overflow-x: auto;
+    padding-bottom: .5rem; border-bottom: 1px solid var(--border);
+  }
+  .console-nav > p { display: none; }
+  .console-nav a { flex: none; width: auto; }
 }
 @media (max-width: 42rem) {
   .masthead { gap: .5rem; padding-block: 1rem; }
@@ -201,11 +230,6 @@ figcaption { text-align: center; margin-top: .6rem; }
   .panorama { aspect-ratio: 2.2 / 1; }
   .query-bar:has(> :nth-child(3):last-child) { grid-template-columns: minmax(0,1fr) auto; }
   .query-bar:has(> :nth-child(3):last-child) > :first-child { grid-column: 1 / -1; }
-  .action-strip:has(> a:nth-child(6):last-child) {
-    display: grid;
-    grid-template-columns: repeat(3,minmax(0,1fr));
-    gap: .4rem;
-  }
   .intro ~ .heading { margin-top: 2rem; }
   .paired .row-actions { gap: .3rem; }
   .reference-list { grid-template-columns: minmax(0,1fr); }
@@ -230,3 +254,12 @@ figcaption { text-align: center; margin-top: .6rem; }
 @media (max-width: 23rem) {
   .months:not([hidden]), .modes { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
+.admin-list > * { padding-block: 1rem; border-bottom: 1px solid var(--border); }
+.admin-list > :first-child { padding-top: 0; }
+.admin-list > :last-child { padding-bottom: 0; border-bottom: 0; }
+.admin-list article > header { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: .6rem; }
+.admin-list article > header small { color: var(--muted-foreground); }
+.admin-list article > :is(p, details) { margin-block: .5rem .75rem; white-space: pre-wrap; }
+.admin-list .paired > a { display: flex; align-items: center; gap: .75rem; min-width: 0; color: inherit; text-decoration: none; }
+.admin-list .paired > a > :first-child { flex: none; width: 2.25rem; aspect-ratio: 2 / 3; border-radius: .25rem; background: var(--muted); object-fit: cover; }
+.admin-list .paired > a > :last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

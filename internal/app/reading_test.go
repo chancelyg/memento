@@ -21,7 +21,7 @@ func TestBannerOverride(t *testing.T) {
 		t.Fatal(err)
 	}
 	data := buf.String() + "private-metadata"
-	if c.send("PUT", api, data, "site", "").Code != 401 {
+	if c.send("PUT", api, data, "memento_site", "").Code != 401 {
 		t.Fatal("key cannot replace session")
 	}
 	c.login()

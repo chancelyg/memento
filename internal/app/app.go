@@ -25,7 +25,7 @@ func initialize(dir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	c := config.Security{Username: "admin", Hash: string(hash), Zone: "Asia/Shanghai", TTL: 7, Branch: "main", Keys: map[string]string{}, Secret: config.Token(), MustChangePassword: true}
+	c := config.Security{Username: "admin", Hash: string(hash), Zone: "Asia/Shanghai", TTL: 7, Branch: "main", Secret: config.Token(), MustChangePassword: true}
 	if err = config.Validate(c); err != nil {
 		return "", err
 	}

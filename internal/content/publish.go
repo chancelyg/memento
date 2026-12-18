@@ -18,6 +18,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -66,7 +67,9 @@ func (a *Service) Load() error {
 		log.Printf("site/current is unreadable, refresh to republish: %v", err)
 		return nil
 	}
-	idx, err := parse(filepath.Join(a.site(), rev), rev)
+	root := filepath.Join(a.site(), rev)
+	// Only diagrams rendered at publish time are shown; no network here.
+	idx, err := parse(root, rev, &diagrams{root: root})
 	if err != nil {
 		log.Printf("published content %s is unreadable, refresh to republish: %v", rev, err)
 		return nil
@@ -136,13 +139,18 @@ func copyLocal(src string, dst *os.Root) (string, error) {
 		}
 		defer f.Close()
 		fmt.Fprintf(sum, "%s\x00%d\x00", name, info.Size())
-		return lim.copy(dst, name, io.TeeReader(f, sum), info.Size())
+		if err = lim.copy(dst, name, io.TeeReader(f, sum), info.Size()); err != nil {
+			return err
+		}
+		// The published copy keeps the source's modification time.
+		return dst.Chtimes(name, info.ModTime(), info.ModTime())
 	})
 	return hex.EncodeToString(sum.Sum(nil)), err
 }
 
-// extract stages a git archive.
-func extract(r io.Reader, dst *os.Root) error {
+// extract stages a git archive. Each file gets the time of the last commit
+// that changed it, from changed, or else the archive's commit time.
+func extract(r io.Reader, dst *os.Root, changed map[string]time.Time) error {
 	lim := &limit{maxTree}
 	tr := tar.NewReader(r)
 	for {
@@ -159,7 +167,36 @@ func extract(r io.Reader, dst *os.Root) error {
 		if err = lim.copy(dst, h.Name, tr, h.Size); err != nil {
 			return err
 		}
+		t, ok := changed[h.Name]
+		if !ok {
+			t = h.ModTime
+		}
+		if err = dst.Chtimes(h.Name, t, t); err != nil {
+			return err
+		}
 	}
+}
+
+// lastChanged maps each content file to the time of the last commit on rev
+// that touched it. It needs the full history, not a shallow clone.
+func lastChanged(out string) map[string]time.Time {
+	changed := map[string]time.Time{}
+	var t time.Time
+	for _, line := range strings.Split(out, "\n") {
+		if stamp, ok := strings.CutPrefix(line, "\x01"); ok {
+			n, err := strconv.ParseInt(stamp, 10, 64)
+			if err != nil {
+				t = time.Time{}
+				continue
+			}
+			t = time.Unix(n, 0)
+		} else if line != "" && !t.IsZero() {
+			if _, seen := changed[line]; !seen {
+				changed[line] = t
+			}
+		}
+	}
+	return changed
 }
 
 // quote makes s a single word for the shell that runs GIT_SSH_COMMAND.
@@ -212,7 +249,13 @@ func (a *Service) fetch(cfg config.Security, expected string, dst *os.Root) (str
 		}
 	}
 	ref := "refs/heads/" + cfg.Branch
-	if _, err := run("fetch", "--quiet", "--no-tags", "--depth=1", cfg.Repository, "+"+ref+":"+ref); err != nil {
+	// Full history gives each article the time of its own last commit. A
+	// cache made by an older release is shallow and is deepened once.
+	fetch := []string{"fetch", "--quiet", "--no-tags"}
+	if _, err := os.Stat(filepath.Join(dir, "shallow")); err == nil {
+		fetch = append(fetch, "--unshallow")
+	}
+	if _, err := run(append(fetch, cfg.Repository, "+"+ref+":"+ref)...); err != nil {
 		return "", err
 	}
 	rev, err := run("rev-parse", ref+"^{commit}")
@@ -225,6 +268,10 @@ func (a *Service) fetch(cfg config.Security, expected string, dst *os.Root) (str
 	if a.Current().Revision == rev {
 		return rev, nil
 	}
+	history, err := run(append([]string{"-c", "core.quotePath=false", "log", "--format=%x01%ct", "--name-only", "--no-renames", rev, "--"}, Kinds...)...)
+	if err != nil {
+		return "", err
+	}
 	cmd := git("archive", "--format=tar", rev)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
@@ -233,7 +280,7 @@ func (a *Service) fetch(cfg config.Security, expected string, dst *os.Root) (str
 	if err = cmd.Start(); err != nil {
 		return "", err
 	}
-	err = extract(out, dst)
+	err = extract(out, dst, lastChanged(history))
 	io.Copy(io.Discard, out)
 	return rev, errors.Join(err, cmd.Wait())
 }
@@ -267,7 +314,8 @@ func (a *Service) Update(expected string) error {
 	if err != nil || rev == a.Current().Revision {
 		return err
 	}
-	next, err := parse(stage, rev)
+	d := &diagrams{root: stage, previous: a.Current().Root, server: cfg.PlantUML, client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	next, err := parse(stage, rev, d)
 	if err != nil {
 		return err
 	}
@@ -345,7 +393,7 @@ func (a *Service) Hook(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *Service) Reload(w http.ResponseWriter, r *http.Request) {
-	if !a.Auth.Authorize(w, r, "refresh") {
+	if !a.Auth.Authorize(w, r) {
 		return
 	}
 	if err := a.Update(""); err != nil {

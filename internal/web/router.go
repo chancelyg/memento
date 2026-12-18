@@ -46,7 +46,7 @@ func (a *Server) Router() http.Handler {
 			}
 			size := int64(65536)
 			switch {
-			case r.URL.Path == "/private/settings/banner":
+			case r.URL.Path == "/private/settings/banner" || r.URL.Path == "/private/settings/icon":
 				size = media.MaxImage
 			case r.URL.Path == "/session":
 				size = 8192
@@ -80,7 +80,7 @@ func (a *Server) Router() http.Handler {
 		httpx.Reply(w, 200, httpx.Object{"status": "ok"})
 	})
 	r.Get("/api/auth/verify", func(w http.ResponseWriter, r *http.Request) {
-		if a.Auth.Key(w, r, "favorites") {
+		if a.Auth.Key(w, r) {
 			httpx.Reply(w, 200, httpx.Object{"valid": true})
 		}
 	})
@@ -104,8 +104,10 @@ func (a *Server) Router() http.Handler {
 	}
 	for _, m := range []string{"PUT", "POST", "DELETE"} {
 		r.MethodFunc(m, "/private/account/{item}", a.Auth.Account)
-		r.MethodFunc(m, "/private/settings/keys/{scope}", a.Settings.Runtime)
 	}
+	r.Get("/private/keys", a.Auth.HandleKeys)
+	r.Post("/private/keys", a.Auth.HandleKeys)
+	r.Delete("/private/keys/{id}", a.Auth.HandleKeys)
 	r.Get("/private/settings/runtime", a.Settings.Runtime)
 	r.Put("/private/settings/runtime", a.Settings.Runtime)
 	r.Post("/private/settings/webhook", a.Settings.Runtime)
@@ -122,6 +124,9 @@ func (a *Server) Router() http.Handler {
 	r.Post("/p/{slug}/comments", a.Comments.Submit)
 	r.Post("/private/comments/{id}", a.Comments.Moderate)
 	r.Get("/media/home.jpg", a.Settings.Banner)
+	r.Get("/media/icon.png", a.Settings.Icon)
+	r.Put("/private/settings/icon", a.Settings.Icon)
+	r.Delete("/private/settings/icon", a.Settings.Icon)
 	r.Put("/private/settings/banner", a.Settings.Banner)
 	r.Delete("/private/settings/banner", a.Settings.Banner)
 	r.Get("/media/{slug}/*", a.Content.Media)

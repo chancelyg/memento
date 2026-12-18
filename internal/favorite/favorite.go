@@ -158,7 +158,7 @@ func normalize(m httpx.Object, create bool) (httpx.Object, bool) {
 
 func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 	if r.Method != "GET" || strings.HasPrefix(r.URL.Path, "/private/") {
-		if !a.Auth.Authorize(w, r, "favorites") {
+		if !a.Auth.Authorize(w, r) {
 			return
 		}
 	}
