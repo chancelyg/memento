@@ -85,6 +85,8 @@ type view struct {
 	Today                                                                                  string
 	Site                                                                                   setting.Site
 	CSRF, Username, Title, Page, Canonical, Description, Image, Query, Tag, Kind, Revision string
+	Published, Modified                                                                    string
+	Schema                                                                                 template.JS
 	Nav, Tags, Pages, Filters                                                              []link
 	Post                                                                                   *content.Article
 	Articles                                                                               []*content.Article
@@ -404,6 +406,11 @@ func (a *Server) Page(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, 404)
 		return
 	}
+	// Later pages of a list are pages of their own, not copies of the first.
+	if page > 1 {
+		v.Canonical += "?page=" + strconv.Itoa(page)
+	}
+	a.seo(&v, r)
 	var buf bytes.Buffer
 	httpx.Check(a.Templates.ExecuteTemplate(&buf, "base", &v))
 	if !v.Private && v.CSRF == "" {
@@ -433,6 +440,7 @@ func (a *Server) Feed(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "<rss version=\"2.0\"><channel><title>%s</title><link>%s/</link><description>%s</description>", esc(a.Settings.Site().Name), base, esc(a.Settings.Site().Slogan))
 	} else {
 		fmt.Fprint(w, `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`)
+		fmt.Fprintf(w, "<url><loc>%s/</loc></url>", esc(base))
 	}
 	for _, p := range a.Content.Current().Posts {
 		if p.Password != "" {
@@ -446,7 +454,7 @@ func (a *Server) Feed(w http.ResponseWriter, r *http.Request) {
 			t, _ := time.Parse(time.DateOnly, p.Date)
 			fmt.Fprintf(w, "<item><title>%s</title><link>%s</link><guid>%s</guid><pubDate>%s</pubDate><description>%s</description></item>", esc(p.Title), link, link, t.Format(time.RFC1123Z), esc(p.Summary))
 		} else {
-			fmt.Fprintf(w, "<url><loc>%s</loc></url>", link)
+			fmt.Fprintf(w, "<url><loc>%s</loc><lastmod>%s</lastmod></url>", link, esc(p.Revised()))
 		}
 	}
 	if rss {

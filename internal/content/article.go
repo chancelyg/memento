@@ -73,6 +73,15 @@ type heading struct {
 
 func (p *Article) URL() string { return "/p/" + p.Slug }
 
+// Revised is the date the article declares as its last change: update_date
+// when given, otherwise the publication date.
+func (p *Article) Revised() string {
+	if p.Updated != "" {
+		return p.Updated
+	}
+	return p.Date
+}
+
 // MediaURL is the address of a file inside the published tree.
 func (p *Article) MediaURL(file string) string {
 	return "/media/" + p.Slug + "/" + (&url.URL{Path: file}).EscapedPath()

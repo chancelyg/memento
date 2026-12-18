@@ -59,16 +59,8 @@ func (a *Server) Router() http.Handler {
 			next.ServeHTTP(w, r)
 		})
 	})
-	r.Get("/assets/*", func(w http.ResponseWriter, r *http.Request) {
-		p := "static/" + chi.URLParam(r, "*")
-		b, e := Files.ReadFile(p)
-		if e != nil {
-			httpx.Fail(w, 404)
-			return
-		}
-		w.Header().Set("Cache-Control", "public, max-age=3600")
-		http.ServeContent(w, r, p, time.Time{}, bytes.NewReader(b))
-	})
+	r.Get("/assets/*", a.asset)
+	r.Head("/assets/*", a.asset)
 	r.Get("/api/health", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
@@ -127,12 +119,28 @@ func (a *Server) Router() http.Handler {
 	r.Delete("/private/settings/icon", a.Settings.Icon)
 	r.Put("/private/settings/banner", a.Settings.Banner)
 	r.Delete("/private/settings/banner", a.Settings.Banner)
-	r.Get("/media/{slug}/*", a.Content.Media)
 	r.Get("/p/{slug}/source", a.Content.Source)
+	// Public reading also answers HEAD, which link checkers and previews send
+	// first. Only handlers that never branch on the method are registered.
+	r.Get("/media/{slug}/*", a.Content.Media)
+	r.Head("/media/{slug}/*", a.Content.Media)
 	for _, p := range []string{"/rss.xml", "/sitemap.xml", "/robots.txt"} {
 		r.Get(p, a.Feed)
+		r.Head(p, a.Feed)
 	}
 	r.Get("/*", a.Page)
+	r.Head("/*", a.Page)
 	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) { httpx.Fail(w, 405) })
 	return r
+}
+
+func (a *Server) asset(w http.ResponseWriter, r *http.Request) {
+	p := "static/" + chi.URLParam(r, "*")
+	b, e := Files.ReadFile(p)
+	if e != nil {
+		httpx.Fail(w, 404)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	http.ServeContent(w, r, p, time.Time{}, bytes.NewReader(b))
 }
