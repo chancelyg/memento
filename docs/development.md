@@ -114,7 +114,7 @@ GOBIN="$out" go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
 "$out/govulncheck" -mode=binary "$out/memento"
 ```
 
-推送 `v*` 标签会在检查通过后由 [GoReleaser](../.goreleaser.yaml) 构建各平台压缩包和校验和并发布，版本号即标签名，`memento version` 可查看。正式版用 `vX.Y.Z`，带 `-` 的标签（如 `v2.1.0-rc.1`）作为预发布。更新日志取上一个标签以来的提交。CI 不部署，服务器按 [README](../README.md#升级) 手动升级。本地检查配置可运行 `goreleaser check` 和 `goreleaser release --snapshot --clean`。推送需单独授权，见[推送](#推送)。
+推送 `v*` 标签会触发[发布工作流](../.github/workflows/release.yml)：先调用 CI 工作流跑同一套检查，通过后由 [GoReleaser](../.goreleaser.yaml) 构建各平台压缩包和校验和并发布，版本号即标签名，`memento version` 可查看。正式版用 `vX.Y.Z`，带 `-` 的标签（如 `v2.1.0-rc.1`）作为预发布。更新日志取上一个标签以来的提交。两个工作流都不部署，服务器按 [README](../README.md#升级) 手动升级。本地检查配置可运行 `goreleaser check` 和 `goreleaser release --snapshot --clean`。推送需单独授权，见[推送](#推送)。
 
 ## 提交前自检
 
