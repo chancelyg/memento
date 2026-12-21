@@ -41,7 +41,7 @@ func TestParseRelativeImages(t *testing.T) {
 
 func TestParseRejects(t *testing.T) {
 	for name, doc := range map[string]string{
-		"unknown field": "---\ntitle: a\nslug: a\ndate: 2026-01-01\npasword_hash: x\n---\n",
+		"unknown field": "---\ntitle: a\nslug: a\ndate: 2026-01-01\npasword: x\n---\n",
 		"missing image": "---\ntitle: a\nslug: a\ndate: 2026-01-01\n---\n![x](.assets/none.png)\n",
 		"escape":        "---\ntitle: a\nslug: a\ndate: 2026-01-01\n---\n![x](../../etc/passwd)\n",
 		"not image":     "---\ntitle: a\nslug: a\ndate: 2026-01-01\n---\n![x](note.txt)\n",
@@ -83,6 +83,32 @@ func TestMinutes(t *testing.T) {
 		}
 		if p.Minutes != c.want {
 			t.Errorf("%.12q: got %d, want %d", c.body, p.Minutes, c.want)
+		}
+	}
+}
+
+func TestArticlePassword(t *testing.T) {
+	doc := func(line string) (*Index, error) {
+		root := t.TempDir()
+		write(t, root, "posts/a.md", "---\ntitle: a\nslug: a\ndate: 2026-01-01\n"+line+"\n---\nbody\n")
+		return parse(root, "r", nil)
+	}
+	// Unquoted values are taken as written, never as numbers or dates.
+	for line, want := range map[string]string{
+		"summary: x": "", "password: secret": "secret", "password: 0123": "0123", "password: 2026-01-01": "2026-01-01",
+		"password: true": "true", `password: "a # b"`: "a # b", "password: '密码'": "密码",
+	} {
+		idx, err := doc(line)
+		if err != nil || idx.BySlug["a"].Password != want {
+			t.Error(line, err)
+		}
+	}
+	for _, line := range []string{
+		"password:", "password: ~", `password: ""`, `password: "  "`, "password: [hidden]", "password: {hidden: x}",
+		`password: "hidden\nhidden"`, "password: " + strings.Repeat("hidden", 13), "password_hash: hidden", "password: hidden\npassword: hidden",
+	} {
+		if _, err := doc(line); err == nil || strings.Contains(err.Error(), "hidden") {
+			t.Error(line, err)
 		}
 	}
 }

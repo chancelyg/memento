@@ -11,6 +11,7 @@ import (
 	"errors"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -26,6 +27,9 @@ import (
 type Security struct {
 	Origin, Username, Hash, TOTP, Zone string
 	TTL                                int
+	// PermitDays is how long a browser may read a protected article after
+	// entering its password; 0 means no limit.
+	PermitDays int
 	// Repository is a clone URL: https://, ssh:// or user@host:path.
 	Repository, Branch, Webhook string
 	// Hooked is when GitHub last delivered a correctly signed webhook for
@@ -41,6 +45,17 @@ type Security struct {
 	Secret string
 	// MustChangePassword limits the session to changing the password.
 	MustChangePassword bool
+}
+
+// Permits are the values PermitDays accepts.
+var Permits = []int{1, 3, 7, 15, 0}
+
+// decode reads a stored configuration. Databases written before PermitDays
+// existed get one day, not the unlimited zero value.
+func decode(raw []byte) (Security, error) {
+	c := Security{PermitDays: 1}
+	err := json.Unmarshal(raw, &c)
+	return c, err
 }
 
 // Token returns 32 random bytes in hex.
@@ -72,6 +87,9 @@ func Validate(c Security) error {
 	}
 	if c.TTL < 1 || c.TTL > 365 {
 		return errors.New("session days must be 1..365")
+	}
+	if !slices.Contains(Permits, c.PermitDays) {
+		return errors.New("article permit days must be 1, 3, 7, 15 or 0")
 	}
 	if _, err := bcrypt.Cost([]byte(c.Hash)); err != nil {
 		return errors.New("invalid password hash")
@@ -193,8 +211,8 @@ func Load(db *sql.DB) (*Store, error) {
 	if err := db.QueryRow("SELECT security FROM config WHERE id=1").Scan(&raw); err != nil {
 		return nil, errors.New("configuration row is missing")
 	}
-	var c Security
-	if err := json.Unmarshal(raw, &c); err != nil {
+	c, err := decode(raw)
+	if err != nil {
 		return nil, errors.New("configuration is not valid JSON")
 	}
 	if c.Secret == "" {
@@ -242,8 +260,8 @@ func (s *Store) Update(change func(c *Security, tx *sql.Tx) error) error {
 	if err = tx.QueryRow("SELECT security FROM config WHERE id=1").Scan(&raw); err != nil {
 		return err
 	}
-	var c Security
-	if err = json.Unmarshal(raw, &c); err != nil {
+	c, err := decode(raw)
+	if err != nil {
 		return err
 	}
 	if err = change(&c, tx); err != nil {

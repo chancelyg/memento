@@ -15,14 +15,13 @@ import (
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
-	"golang.org/x/term"
 
 	"github.com/chancelyg/memento/internal/auth"
 	"github.com/chancelyg/memento/internal/config"
 	"github.com/chancelyg/memento/internal/database"
 )
 
-const usage = "usage: memento [serve|refresh|reset-admin|hash-password|version]"
+const usage = "usage: memento [serve|refresh|reset-admin|version]"
 
 // Version is set at build time with
 // -ldflags "-X github.com/chancelyg/memento/internal/app.Version=v2.0.0".
@@ -86,8 +85,6 @@ func Run(args []string) error {
 	dir := env("MEMENTO_DATA", "data")
 	listen := env("MEMENTO_LISTEN", "127.0.0.1:23457")
 	switch cmd {
-	case "hash-password":
-		return hashPassword()
 	case "reset-admin":
 		return resetAdmin(dir)
 	case "serve", "refresh":
@@ -131,25 +128,6 @@ func Run(args []string) error {
 		a.Content.Wait()
 		return err
 	}
-}
-
-// hashPassword prints a bcrypt hash for an article's password_hash field.
-func hashPassword() error {
-	if !term.IsTerminal(0) || !term.IsTerminal(1) {
-		return errors.New("interactive terminal required")
-	}
-	fmt.Fprint(os.Stderr, "Password: ")
-	pass, err := term.ReadPassword(0)
-	fmt.Fprintln(os.Stderr)
-	if err != nil || len(pass) == 0 || len(pass) > 72 {
-		return errors.New("password must be 1..72 bytes")
-	}
-	hash, err := bcrypt.GenerateFromPassword(pass, 12)
-	if err != nil {
-		return err
-	}
-	fmt.Println(string(hash))
-	return nil
 }
 
 // resetAdmin recovers access: a new random password, TOTP off and every

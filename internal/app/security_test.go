@@ -78,6 +78,9 @@ func TestProtectedMediaAndSnapshot(t *testing.T) {
 		t.Fatal(w.Code)
 	}
 	c.cookie = w.Result().Cookies()[0]
+	if c.cookie.MaxAge != 400*24*60*60 || !c.cookie.HttpOnly || strings.Contains(c.cookie.Value, "article") {
+		t.Fatal("permit cookie", c.cookie)
+	}
 	res := c.send("GET", img, "", "", "")
 	if res.Code != 200 || res.Header().Get("ETag") == "" || res.Header().Get("Cache-Control") != "private, no-cache" {
 		t.Fatal("protected image", res.Code, res.Header())

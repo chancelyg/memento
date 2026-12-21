@@ -39,7 +39,7 @@ func setup(t *testing.T) *client {
 	dir := t.TempDir()
 	hash, e := bcrypt.GenerateFromPassword([]byte("test"), bcrypt.MinCost)
 	httpx.Check(e)
-	cfg := config.Security{Username: "admin", Hash: string(hash), TOTP: base32.StdEncoding.EncodeToString(make([]byte, 20)), Zone: "Asia/Shanghai", TTL: 7, Secret: config.Token()}
+	cfg := config.Security{Username: "admin", Hash: string(hash), TOTP: base32.StdEncoding.EncodeToString(make([]byte, 20)), Zone: "Asia/Shanghai", TTL: 7, PermitDays: 1, Secret: config.Token()}
 	db, e := database.Open(dir, true)
 	httpx.Check(e)
 	_, e = db.Exec("INSERT INTO config VALUES(1,?,?)", httpx.Marshal(cfg), httpx.Marshal(setting.Site{Name: "Memento", Nickname: "admin"}))
@@ -118,14 +118,12 @@ func (c *client) login() string {
 
 func (c *client) content() {
 	root := filepath.Join(c.a.Content.Dir, "content")
-	hash, e := bcrypt.GenerateFromPassword([]byte("article"), 10)
-	httpx.Check(e)
 	for _, k := range []string{"posts", "notes", "refs", "pages", "drafts", "locked"} {
 		kind := k
 		meta := ""
 		if k == "locked" {
 			kind = "posts"
-			meta = "password_hash: " + string(hash) + "\n"
+			meta = "password: article\n"
 		}
 		if k == "posts" {
 			meta = "copy_markdown: true\n"

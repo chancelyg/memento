@@ -132,7 +132,8 @@ func navItems(value string) []navItem {
 // runtime is what the administration page shows of the stored configuration.
 type runtime struct {
 	Origin, Zone, Repository, Branch, DeployKey, PlantUML, Hook, Hooked string
-	TTL                                                                 int
+	TTL, PermitDays                                                     int
+	Permits                                                             []int
 	Webhook, SSH                                                        bool
 }
 
@@ -144,7 +145,7 @@ type apiKey struct {
 }
 
 func runtimeView(c config.Security) runtime {
-	v := runtime{Origin: c.Origin, Zone: c.Zone, Repository: c.Repository, Branch: c.Branch, PlantUML: c.PlantUML, TTL: c.TTL, Webhook: c.Webhook != "", SSH: config.SSHRepo(c.Repository)}
+	v := runtime{Origin: c.Origin, Zone: c.Zone, Repository: c.Repository, Branch: c.Branch, PlantUML: c.PlantUML, TTL: c.TTL, PermitDays: c.PermitDays, Permits: config.Permits, Webhook: c.Webhook != "", SSH: config.SSHRepo(c.Repository)}
 	v.DeployKey, _ = config.PublicKey(c.DeployKey)
 	return v
 }

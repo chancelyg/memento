@@ -37,6 +37,7 @@ func (a *Service) Runtime(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Origin, Zone, Repository, Branch, PlantUML *string
 			TTL                                        *int
+			PermitDays                                 *int `json:"permit_days"`
 		}
 		if !httpx.Decode(r, &req) || req.Branch != nil && req.Repository == nil {
 			httpx.Fail(w, 400)
@@ -51,6 +52,9 @@ func (a *Service) Runtime(w http.ResponseWriter, r *http.Request) {
 			}
 			if req.TTL != nil {
 				c.TTL = *req.TTL
+			}
+			if req.PermitDays != nil {
+				c.PermitDays = *req.PermitDays
 			}
 			if req.PlantUML != nil {
 				c.PlantUML = strings.TrimSuffix(strings.TrimSpace(*req.PlantUML), "/")
@@ -99,6 +103,7 @@ func (a *Service) Runtime(w http.ResponseWriter, r *http.Request) {
 	}
 	c := a.Auth.Config.Get()
 	out["origin"], out["zone"], out["ttl"], out["repository"], out["branch"], out["plantuml"] = c.Origin, c.Zone, c.TTL, c.Repository, c.Branch, c.PlantUML
+	out["permit_days"] = c.PermitDays
 	out["deploy_key"], _ = config.PublicKey(c.DeployKey)
 	httpx.Reply(w, 200, out)
 }

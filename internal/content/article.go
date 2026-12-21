@@ -24,7 +24,6 @@ import (
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/text"
-	"golang.org/x/crypto/bcrypt"
 	"gopkg.in/yaml.v3"
 
 	"github.com/chancelyg/memento/internal/httpx"
@@ -35,6 +34,9 @@ import (
 var Kinds = []string{"posts", "notes", "refs", "pages"}
 
 const maxArticle = 4 << 20
+
+// maxPassword limits a reading password, in bytes.
+const maxPassword = 72
 
 // Article is one published Markdown file. Only the rendered text is kept in
 // memory; images stay on disk in the published tree.
@@ -51,7 +53,10 @@ type Article struct {
 	Cover      string   `yaml:"cover"`
 	Copy       bool     `yaml:"copy_markdown"`
 	Draft      bool     `yaml:"draft"`
-	Password   string   `yaml:"password_hash"`
+
+	// Password is the reading password as written in the front matter; empty
+	// for public articles. It never leaves the server.
+	Password string `yaml:"-"`
 
 	// Modified is the file's modification time in the published tree: the
 	// source file's for a local directory, the last commit's for a repository.
@@ -291,11 +296,18 @@ func read(root, file, kind string, d *diagrams) (*Article, error) {
 	p := &Article{Kind: kind, File: file, Body: string(b[m[1]:]), Files: map[string]string{}, Modified: info.ModTime()}
 	if m[2] >= 0 {
 		dec := yaml.NewDecoder(bytes.NewReader(b[m[2]:m[3]]))
-		// Unknown fields fail loudly, so a misspelled password_hash or draft
+		// Unknown fields fail loudly, so a misspelled password or draft
 		// can never publish an article by accident.
 		dec.KnownFields(true)
-		if err = dec.Decode(p); err != nil && err != io.EOF {
+		meta := struct {
+			*Article `yaml:",inline"`
+			Password yaml.Node `yaml:"password"`
+		}{Article: p}
+		if err = dec.Decode(&meta); err != nil && err != io.EOF {
 			return nil, fmt.Errorf("文章头无效：%v", err)
+		}
+		if p.Password, err = password(meta.Password); err != nil {
+			return nil, err
 		}
 	}
 	if p.Draft {
@@ -309,12 +321,6 @@ func read(root, file, kind string, d *diagrams) (*Article, error) {
 	case !httpx.Date(p.Date) || p.Updated != "" && !httpx.Date(p.Updated):
 		return nil, errors.New("日期应为 YYYY-MM-DD")
 	}
-	if p.Password != "" {
-		cost, err := bcrypt.Cost([]byte(p.Password))
-		if err != nil || cost < 10 || cost > 15 || len(p.Password) != 60 {
-			return nil, errors.New("password_hash 不是有效的 bcrypt 哈希")
-		}
-	}
 	if err = p.render(root, d); err != nil {
 		return nil, err
 	}
@@ -326,6 +332,22 @@ func read(root, file, kind string, d *diagrams) (*Article, error) {
 		}
 	}
 	return p, nil
+}
+
+// password returns the reading password exactly as written, so unquoted 0123
+// or 2026-01-01 work too. A field left empty is an error rather than a public
+// article. Errors never repeat the value.
+func password(n yaml.Node) (string, error) {
+	if n.IsZero() {
+		return "", nil
+	}
+	if n.Kind != yaml.ScalarNode || n.Tag == "!!null" || strings.TrimSpace(n.Value) == "" {
+		return "", errors.New("password 不能为空，且只能是一个值")
+	}
+	if len(n.Value) > maxPassword || strings.ContainsAny(n.Value, "\r\n") {
+		return "", fmt.Errorf("password 只能有一行，最多 %d 个字节", maxPassword)
+	}
+	return n.Value, nil
 }
 
 // parse reads a published tree. d renders PlantUML blocks; nil keeps them as code.

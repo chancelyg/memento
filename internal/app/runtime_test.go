@@ -406,14 +406,16 @@ func TestSettingsCards(t *testing.T) {
 	// Each card sends only its own fields; the others keep their values.
 	c.expect("PUT", "/private/settings/runtime", `{"origin":"https://blog.example","zone":"UTC","ttl":7,"repository":"https://git.example/o/r.git","branch":"dev","plantuml":""}`, 200)
 	c.expect("PUT", "/private/settings/runtime", `{"ttl":30}`, 200)
+	c.expect("PUT", "/private/settings/runtime", `{"permit_days":15}`, 200)
+	c.expect("PUT", "/private/settings/runtime", `{"permit_days":2}`, 400)
 	c.expect("PUT", "/private/settings/runtime", `{"plantuml":"https://uml.example/plantuml"}`, 200)
 	c.expect("PUT", "/private/settings/runtime", `{"branch":"main"}`, 400)
 	cfg := c.cfg()
-	if cfg.TTL != 30 || cfg.Origin != "https://blog.example" || cfg.Zone != "UTC" || cfg.Repository != "https://git.example/o/r.git" || cfg.Branch != "dev" || cfg.PlantUML != "https://uml.example/plantuml" || cfg.Webhook == "" {
+	if cfg.TTL != 30 || cfg.PermitDays != 15 || cfg.Origin != "https://blog.example" || cfg.Zone != "UTC" || cfg.Repository != "https://git.example/o/r.git" || cfg.Branch != "dev" || cfg.PlantUML != "https://uml.example/plantuml" || cfg.Webhook == "" {
 		t.Fatalf("%+v", cfg)
 	}
 	admin := c.expect("GET", "/admin", "", 200)
-	for _, want := range []string{`id="panel-review"`, `id="panel-navigation"`, "https://blog.example/hooks/github", `data-key="diary"`, "访问统计", `id="deploy-key"`} {
+	for _, want := range []string{`id="panel-review"`, `id="panel-navigation"`, "https://blog.example/hooks/github", `data-key="diary"`, "访问统计", `id="deploy-key"`, `<option value="15" selected>15 天</option>`} {
 		if !strings.Contains(admin, want) {
 			t.Fatal("admin lacks", want)
 		}

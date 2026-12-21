@@ -7,23 +7,32 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"golang.org/x/crypto/bcrypt"
 
 	"github.com/chancelyg/memento/internal/auth"
 	"github.com/chancelyg/memento/internal/httpx"
 	"github.com/chancelyg/memento/internal/media"
 )
 
-func (a *Service) grant(p *Article, exp string) string {
+// permitCookie is how long a browser keeps a permit: 400 days, the most
+// browsers allow. How long a permit is honoured is decided on each request.
+const permitCookie = 400 * 24 * 60 * 60
+
+// grant signs a permit for p issued at the given Unix time. The password is
+// part of the signature, so changing it revokes every permit.
+func (a *Service) grant(p *Article, issued string) string {
 	mac := hmac.New(sha256.New, []byte(a.Config.Get().Secret))
-	mac.Write([]byte(p.Slug + "\x00" + p.Password + "\x00" + exp))
+	mac.Write([]byte(p.Slug + "\x00" + p.Password + "\x00" + issued))
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
+// Allowed reports whether the request may read p: the article is public, the
+// administrator is signed in, or this browser holds a permit younger than the
+// configured number of days.
 func (a *Service) Allowed(r *http.Request, p *Article) bool {
 	if p == nil {
 		return false
@@ -35,9 +44,13 @@ func (a *Service) Allowed(r *http.Request, p *Article) bool {
 	if e != nil {
 		return false
 	}
-	exp, sig, _ := strings.Cut(c.Value, ".")
-	t, e := time.Parse("20060102150405", exp)
-	return e == nil && time.Now().Before(t) && auth.Equal(a.grant(p, exp), sig)
+	issued, sig, _ := strings.Cut(c.Value, ".")
+	t, e := strconv.ParseInt(issued, 10, 64)
+	if e != nil || !auth.Equal(a.grant(p, issued), sig) {
+		return false
+	}
+	days := a.Config.Get().PermitDays
+	return days == 0 || time.Now().Before(time.Unix(t, 0).AddDate(0, 0, days))
 }
 
 func (a *Service) Unlock(w http.ResponseWriter, r *http.Request) {
@@ -46,13 +59,12 @@ func (a *Service) Unlock(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, 403)
 		return
 	}
-	password := r.PostFormValue("password")
-	if len(password) > 72 || bcrypt.CompareHashAndPassword([]byte(p.Password), []byte(password)) != nil {
+	if !auth.Equal(auth.Digest(p.Password), auth.Digest(r.PostFormValue("password"))) {
 		httpx.Reply(w, 401, "文章密码错误")
 		return
 	}
-	exp := time.Now().UTC().Add(8 * time.Hour).Format("20060102150405")
-	a.Auth.Cookie(w, r, "read-"+auth.Digest(p.Slug), exp+"."+a.grant(p, exp), 28800)
+	issued := strconv.FormatInt(time.Now().Unix(), 10)
+	a.Auth.Cookie(w, r, "read-"+auth.Digest(p.Slug), issued+"."+a.grant(p, issued), permitCookie)
 	httpx.Reply(w, 200, true)
 }
 

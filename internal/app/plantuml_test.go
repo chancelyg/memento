@@ -13,8 +13,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"golang.org/x/crypto/bcrypt"
-
 	"github.com/chancelyg/memento/internal/httpx"
 )
 
@@ -73,10 +71,8 @@ func TestPlantUML(t *testing.T) {
 		t.Fatal(c.cfg().PlantUML)
 	}
 
-	hash, err := bcrypt.GenerateFromPassword([]byte("pw"), 10)
-	httpx.Check(err)
 	write("broken", "", "~~~puml\nbroken\n~~~\n")
-	write("secret", "password_hash: "+string(hash)+"\n", "~~~plantuml\nsecret diagram\n~~~\n")
+	write("secret", "password: pw\n", "~~~plantuml\nsecret diagram\n~~~\n")
 	httpx.Check(c.a.Content.Update(""))
 	body := c.expect("GET", "/p/uml", "", 200)
 	src := regexp.MustCompile(`<img src="(/media/uml/\.plantuml/[0-9a-f]{32}\.svg)" alt="PlantUML 图">`).FindStringSubmatch(body)

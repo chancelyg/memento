@@ -237,7 +237,7 @@ function saved(form) {
 }
 // Runtime cards send only their own fields.
 submit('[data-runtime]', async (form, data) => {
-  if ('ttl' in data) data.ttl = Number(data.ttl);
+  for (const key of ['ttl', 'permit_days']) if (key in data) data[key] = Number(data[key]);
   const result = await request('/private/settings/runtime', 'PUT', data);
   if (result.webhook) {
     once(form.querySelector('output'), 'Webhook 密钥', result.webhook);
