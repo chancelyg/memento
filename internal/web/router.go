@@ -46,7 +46,7 @@ func (a *Server) Router() http.Handler {
 			}
 			size := int64(65536)
 			switch {
-			case r.URL.Path == "/private/settings/banner" || r.URL.Path == "/private/settings/icon":
+			case strings.HasSuffix(r.URL.Path, "/settings/banner") || strings.HasSuffix(r.URL.Path, "/settings/icon"):
 				size = media.MaxImage
 			case r.URL.Path == "/session":
 				size = 8192
@@ -93,6 +93,10 @@ func (a *Server) Router() http.Handler {
 		r.Put(prefix+"/settings/site", a.Settings.Handle)
 		r.Post(prefix+"/refresh", a.Content.Reload)
 		r.Get(prefix+"/comments/pending", a.Comments.Pending)
+		r.Put(prefix+"/settings/icon", a.Settings.Icon)
+		r.Delete(prefix+"/settings/icon", a.Settings.Icon)
+		r.Put(prefix+"/settings/banner", a.Settings.Banner)
+		r.Delete(prefix+"/settings/banner", a.Settings.Banner)
 	}
 	for _, m := range []string{"PUT", "POST", "DELETE"} {
 		r.MethodFunc(m, "/private/account/{item}", a.Auth.Account)
@@ -113,12 +117,11 @@ func (a *Server) Router() http.Handler {
 	r.Post("/p/{slug}/unlock", a.Content.Unlock)
 	r.Post("/p/{slug}/comments", a.Comments.Submit)
 	r.Post("/private/comments/{id}", a.Comments.Moderate)
+	r.Get("/api/comments", a.Comments.Handle)
+	r.Post("/api/comments", a.Comments.Handle)
+	r.Put("/api/comments/{id}", a.Comments.Moderate)
 	r.Get("/media/home.jpg", a.Settings.Banner)
 	r.Get("/media/icon.png", a.Settings.Icon)
-	r.Put("/private/settings/icon", a.Settings.Icon)
-	r.Delete("/private/settings/icon", a.Settings.Icon)
-	r.Put("/private/settings/banner", a.Settings.Banner)
-	r.Delete("/private/settings/banner", a.Settings.Banner)
 	r.Get("/p/{slug}/source", a.Content.Source)
 	// Public reading also answers HEAD, which link checkers and previews send
 	// first. Only handlers that never branch on the method are registered.

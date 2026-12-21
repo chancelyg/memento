@@ -1,8 +1,11 @@
 package app
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"image"
+	"image/png"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -17,7 +20,7 @@ import (
 func TestAgentScopesAndModeration(t *testing.T) {
 	c := setup(t)
 	c.content()
-	endpoints := [][2]string{{"GET", "/api/auth/verify"}, {"GET", "/api/diaries"}, {"GET", "/api/settings/site"}, {"POST", "/api/refresh"}, {"GET", "/api/comments/pending"}}
+	endpoints := [][2]string{{"GET", "/api/auth/verify"}, {"GET", "/api/diaries"}, {"GET", "/api/settings/site"}, {"POST", "/api/refresh"}, {"GET", "/api/comments/pending"}, {"GET", "/api/comments"}}
 	c.login()
 	// Any key reaches every API; a session does not stand in for one.
 	for _, ep := range endpoints {
@@ -50,6 +53,109 @@ func TestAgentScopesAndModeration(t *testing.T) {
 	c.expect("POST", "/private/comments/2", `{"status":"rejected"}`, 200)
 	if strings.Contains(c.expect("GET", "/private/comments/pending", "", 200), `"pending":1`) {
 		t.Fatal("stale moderation count")
+	}
+}
+
+func TestCommentAPI(t *testing.T) {
+	c := setup(t)
+	c.content()
+	const path, key = "/api/comments", "memento_comments"
+	call := func(method, path, body string, status int) string {
+		t.Helper()
+		w := c.send(method, path, body, key, "")
+		if w.Code != status {
+			t.Fatalf("%s %s got %d; want %d", method, path, w.Code, status)
+		}
+		return w.Body.String()
+	}
+	type page struct {
+		Data struct {
+			Total int
+			Items []struct {
+				ID                   int64
+				Parent               *int64
+				Slug, Author, Status string
+				Owner                bool
+				Title                string `json:"article_title"`
+				Created              string `json:"created_at"`
+			}
+		}
+	}
+	list := func(query string) (p page) {
+		t.Helper()
+		httpx.Check(json.Unmarshal([]byte(call("GET", path+query, "", 200)), &p))
+		return
+	}
+	if !strings.Contains(call("GET", path, "", 200), `"items":[]`) {
+		t.Fatal("empty list")
+	}
+	c.expect("POST", "/p/posts/comments", `{"author":"guest","body":"hello"}`, 201)
+
+	// A session is no substitute for a key.
+	c.login()
+	c.expect("POST", path, `{"slug":"posts","body":"x"}`, 401)
+	c.expect("PUT", path+"/1", `{"status":"approved"}`, 401)
+	c.cookie = nil
+
+	if p := list("?status=pending"); p.Data.Total != 1 || p.Data.Items[0].Author != "guest" || p.Data.Items[0].Title != "文章 posts" || p.Data.Items[0].Parent != nil || len(p.Data.Items[0].Created) <= 10 {
+		t.Fatal("pending", p)
+	}
+	// Only a public comment of the same article can be answered.
+	reply := `{"slug":"posts","body":"thanks","parent":1}`
+	call("POST", path, reply, 400)
+	call("PUT", path+"/1", `{"status":"approved"}`, 200)
+	call("POST", path, `{"slug":"notes","body":"thanks","parent":1}`, 400)
+	if field(call("POST", path, reply, 201), "id") != "2" {
+		t.Fatal("reply id")
+	}
+	call("POST", path, reply, 429)
+	call("POST", path, `{"slug":"missing","body":"x"}`, 404)
+	call("POST", path, `{"slug":"posts","body":" "}`, 400)
+	call("POST", path, `{"slug":"posts","body":"x","author":"fake"}`, 400)
+	call("POST", path, `{"slug":"locked","body":"note"}`, 201)
+	if p := list("?slug=posts&per_page=1"); p.Data.Total != 2 || len(p.Data.Items) != 1 || !p.Data.Items[0].Owner || p.Data.Items[0].Author != "admin" || p.Data.Items[0].Status != "approved" || *p.Data.Items[0].Parent != 1 {
+		t.Fatal("reply", p)
+	}
+	if !strings.Contains(c.expect("GET", "/p/posts", "", 200), "thanks") {
+		t.Fatal("reply not public")
+	}
+	// Withdrawn comments wait again; discarded ones are no longer listed.
+	call("PUT", path+"/1", `{"status":"pending"}`, 200)
+	if list("?status=pending").Data.Total != 1 {
+		t.Fatal("not withdrawn")
+	}
+	call("PUT", path+"/1", `{"status":"rejected"}`, 200)
+	if list("").Data.Total != 2 || list("?status=approved").Data.Total != 2 {
+		t.Fatal("discarded comment listed")
+	}
+	call("GET", path+"?status=rejected", "", 400)
+	call("GET", path+"?page=0", "", 400)
+	call("PUT", path+"/1", `{"status":"unknown"}`, 400)
+	call("PUT", path+"/99", `{"status":"approved"}`, 404)
+}
+
+func TestSiteImageAPI(t *testing.T) {
+	c := setup(t)
+	var buf bytes.Buffer
+	httpx.Check(png.Encode(&buf, image.NewNRGBA(image.Rect(0, 0, 12, 5))))
+	// Trailing data takes the upload past the general request limit.
+	data := buf.String() + strings.Repeat("x", 70000)
+	c.login()
+	for _, v := range []struct {
+		api, media  string
+		put, remove int
+	}{{"/api/settings/icon", "/media/icon.png", 200, 200}, {"/api/settings/banner", "/media/home.jpg", 204, 204}} {
+		c.expect("PUT", v.api, data, 401)
+		c.expect("DELETE", v.api, "", 401)
+		for _, step := range []struct {
+			method, body  string
+			status, image int
+		}{{"PUT", "<svg/>", 400, 404}, {"PUT", data, v.put, 200}, {"DELETE", "", v.remove, 404}} {
+			if got := c.send(step.method, v.api, step.body, "memento_site", "").Code; got != step.status {
+				t.Fatalf("%s %s got %d; want %d", step.method, v.api, got, step.status)
+			}
+			c.expect("GET", v.media, "", step.image)
+		}
 	}
 }
 

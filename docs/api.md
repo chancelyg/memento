@@ -12,11 +12,12 @@
 | --- | --- |
 | 收藏 | [创建、修改和删除收藏](#收藏)，更换海报 |
 | 日记 | [查询日记](#日记只读) |
-| `GET /api/comments/pending` | 返回待审核数 pending 和最新 ID latest_id |
+| 留言 | [查看、审核和回复](#留言) |
 | `POST /api/refresh` | [刷新内容](../README.md#刷新后仍然是旧文章) |
 | `GET` 或 `PUT /api/settings/site` | 读取或部分更新 name、welcome、slogan、contact、icon；contact 为网址或邮箱 |
+| 图标和首页照片 | [上传和删除](#图标和首页照片) |
 
-site 不能修改私人资料。icon 必须是与站点同源的地址。
+site 不能修改私人资料。icon 必须是与站点同源的地址，上传图标时会自动设置。
 
 ## 请求和响应
 
@@ -67,6 +68,45 @@ GET /api/favorites?type=book&q=Walden
 
 `GET /api/auth/verify` 用于检查密钥是否有效，不是通用登录检查。
 
+## 留言
+
+需要密钥。查看待审核的留言：
+
+```http
+GET /api/comments?status=pending
+```
+
+`status` 可为 pending 或 approved，不传则两者都返回；`slug` 只看一篇文章。按 ID 倒序，已丢弃的不列出。每条包含 id、slug、article_title、parent、author、body、status、owner 和 created_at：parent 是所回复留言的 ID，没有则为 null；owner 表示站长所写；文章已不存在时 article_title 为空。受保护文章的留言同样返回。
+
+只想知道有没有新留言时，`GET /api/comments/pending` 返回待审核数 pending 和最新 ID latest_id。
+
+### 审核
+
+`PUT /api/comments/{id}` 发送 `{"status":"approved"}` 通过，`rejected` 丢弃，`pending` 撤销通过、退回待审核。
+
+### 以站长身份留言
+
+向 `POST /api/comments` 发送：
+
+```json
+{"slug":"walden-notes","parent":12,"body":"谢谢指正，已经改了。"}
+```
+
+省略 `parent` 就是直接在文章下留言；要回复的留言必须属于同一篇文章且已通过，否则返回 400，所以回复待审核的留言前先通过它。正文最多 3000 字符，署名取后台的显示名称，提交后直接公开。成功返回 201 和新留言的 id、status。文章不存在返回 404，一分钟内在同一篇文章重复提交相同正文返回 429。
+
+## 图标和首页照片
+
+需要密钥。请求体直接放 PNG 或 JPEG 的原始字节，最大 10 MiB、2000 万像素。
+
+| 接口 | 结果 |
+| --- | --- |
+| `PUT /api/settings/icon` | 裁成边长不超过 256px 的方形 PNG 并设为站点图标，返回新地址 icon |
+| `DELETE /api/settings/icon` | 删除上传的图标，返回当前 icon |
+| `PUT /api/settings/banner` | 替换首页照片，返回 204 |
+| `DELETE /api/settings/banner` | 删除首页照片，返回 204 |
+
+上传会直接覆盖原图，删除后不能恢复。当前图片公开在 `/media/icon.png` 和 `/media/home.jpg`，没有时返回 404。
+
 ## 日记只读
 
 需要密钥。例如，查找一月里写到“散步”的记录：
@@ -81,7 +121,7 @@ GET /api/diaries?start_date=2026-01-01&end_date=2026-01-31&q=散步&sort=asc
 
 ## API 不提供的操作
 
-回复留言、写日记和更换首页照片只能在网页后台完成，需要[管理员会话](design.md#登录与会话)，任何密钥都不授予这些权限。反过来，即使浏览器已登录，程序访问受限的 `/api/` 接口仍然需要对应的密钥。
+写日记、修改其余站点资料和运行配置、管理 API 密钥和登录信息只能在网页后台完成，需要[管理员会话](design.md#登录与会话)，任何密钥都不授予这些权限。反过来，即使浏览器已登录，程序访问受限的 `/api/` 接口仍然需要对应的密钥。
 
 ## 出错之后
 
@@ -91,6 +131,7 @@ GET /api/diaries?start_date=2026-01-01&end_date=2026-01-31&q=散步&sort=asc
 | 401、403 | 核对密钥是否已过期或被删除，不换用管理员密码。 |
 | 404、405 | 分别检查目标是否存在、该路径是否接受请求方法。 |
 | 409 | 刷新失败，`error` 给出出错的文件和原因，网站仍是上一版。修正后再刷新。 |
+| 413 | 图片超过大小上限。 |
 | 429 | 等待限速窗口过去。 |
 
 如果写入后连接断开，先查询结果再决定是否重试。重复 POST 可能创建两条记录。
