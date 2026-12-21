@@ -1,4 +1,4 @@
-{{define "diary-date"}}
+{{define "date-field"}}
         <div class="date-picker">
           <input type="date" id="{{.}}" name="{{.}}_date" hidden>
           <div class="popover">
@@ -6,7 +6,7 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><title id="{{.}}-label">选择日期</title><path d="M3 5h18v16H3zM3 10h18M8 3v4m8-4v4"/></svg>
               <span id="{{.}}-display" data-date-format="Y-m-d">选择日期</span>
             </button>
-            <div id="{{.}}-dates" data-align="center" data-popover role="dialog" aria-label="选择日期" aria-hidden="true">
+            <div id="{{.}}-dates" {{if ne . "sort"}}data-align="center"{{end}} data-popover role="dialog" aria-label="选择日期" aria-hidden="true">
               <div class="calendar"><input hidden data-locale="zh"></div>
             </div>
           </div>
@@ -17,7 +17,7 @@
   <div class="row-actions"><button id="resume" hidden class="btn" data-variant="outline">继续编辑草稿</button></div>
   <form method="post" class="fieldset" id="editor" hidden>
     <div id="entry-choice" class="row-actions">
-      {{template "diary-date" "entry"}}
+      {{template "date-field" "entry"}}
       <button type="button" class="btn" data-variant="ghost" id="auto-date">恢复自动续写</button>
     </div>
     <label class="field"><span id="entry-summary"></span><span class="writing"><textarea class="textarea" aria-label="日记正文" required rows="6"></textarea></span></label>
@@ -68,7 +68,7 @@
         <input type="hidden" id="year" name="year" value="">
       </div></div>
       <div id="anchor-field" hidden>
-        {{template "diary-date" "day"}}
+        {{template "date-field" "day"}}
       </div>
       <button type="button" class="btn" id="following" data-variant="outline">下个月</button>
     </div>
@@ -171,16 +171,16 @@
 <section class="fieldset"><div class="row-actions"><label class="btn" data-variant="outline"><input type="radio" name="type" value="movie" required>电影</label><label class="btn" data-variant="outline"><input type="radio" name="type" value="book" required>图书</label><label class="btn" data-variant="outline"><input type="radio" name="type" value="game" required>游戏</label></div>
 <label class="field">名称<input class="input" name="name" required></label><label class="field">海报<input class="input" name="poster" type="file" accept="image/*" required></label><label class="field">来源链接<input class="input" name="url" type="url"></label>
 <div class="profile-pair"><label class="field">评分<input class="input" name="rating" type="number" min="0" max="10" step="0.1"></label><label class="field">发行日期<input class="input" name="release_date" ></label></div>
-<label class="field">别名（JSON）<input class="input" name="aka" ></label><label class="field">类型（JSON 数组）<input class="input" name="genres" ></label><label class="field">排序日期<input class="input" name="sort_date" ></label>
+<label class="field">别名（JSON）<input class="input" name="aka" ></label><label class="field">类型（JSON 数组）<input class="input" name="genres" ></label><div class="field"><span>收藏日期</span>{{template "date-field" "sort"}}</div>
 <label class="field">简介<textarea class="textarea" name="summary"></textarea></label>
 <label class="field">其他字段（JSON）<textarea class="textarea" name="extra">{}</textarea></label>
 </section>
 <footer><button class="btn">保存</button><button class="btn" type="reset" data-variant="ghost">取消</button><output aria-live="polite"></output></footer></form>
-{{if .Favorites}}<div class="card"><section class="admin-list">{{range .Favorites}}<div class="paired"><a href="/favorites/{{.id}}">{{if .has_image}}<img src="{{.image_url}}" alt="" loading="lazy">{{else}}<span></span>{{end}}<span>{{.name}}</span></a>
+{{if .Favorites}}<div class="card"><section class="admin-list">{{range .Favorites}}<div class="paired"><a href="/favorites/{{.id}}">{{if .has_image}}<img src="{{.image_url}}" alt="" loading="lazy">{{else}}<span></span>{{end}}<span>{{.name}}<br><time>{{.sort_date}}</time></span></a>
 <div class="row-actions"><button class="btn" data-size="sm" data-variant="outline" data-edit="{{.id}}">编辑</button><button class="btn" data-size="sm" data-variant="outline" data-delete="{{.id}}">删除</button></div></div>{{end}}</section></div>{{else}}<p>还没有收藏。</p>{{end}}</section>
 <section id="panel-site" hidden class="stack settings"><h2>基本信息</h2>
 <form method="post" class="card" data-settings><header><h3>站点资料</h3></header>
-<section class="fieldset"><label class="field">站点名称<input class="input" name="name" required maxlength="30" value="{{.Site.Name}}"></label><label class="field">欢迎语<input class="input" name="welcome" value="{{.Site.Welcome}}"></label><label class="field">简介<input class="input" name="slogan" value="{{.Site.Slogan}}"></label><label class="field">联系链接<input class="input" name="contact" type="url" value="{{.Site.Contact}}"></label></section>
+<section class="fieldset"><label class="field">站点名称<input class="input" name="name" required maxlength="30" value="{{.Site.Name}}"></label><label class="field">欢迎语<input class="input" name="welcome" value="{{.Site.Welcome}}"></label><label class="field">简介<input class="input" name="slogan" value="{{.Site.Slogan}}"></label><label class="field">联系方式<input class="input" name="contact" value="{{.Site.Contact}}" placeholder="邮箱或网址"></label></section>
 <footer><button class="btn">保存</button><output aria-live="polite"></output></footer></form>
 <form method="post" class="card" data-runtime><header><h3>地址与时区</h3></header>
 <section class="fieldset"><label class="field">站点地址<input class="input" name="origin" type="url" value="{{.Runtime.Origin}}" placeholder="https://www.example.org"></label><label class="field">时区<input class="input" name="zone" required value="{{.Runtime.Zone}}" placeholder="Asia/Shanghai"></label></section>

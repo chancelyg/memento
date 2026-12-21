@@ -271,7 +271,44 @@ func TestFavorites(t *testing.T) {
 		t.Fatal("merge")
 	}
 	c.expect("GET", p+"/1/image", "", 200)
-	c.expect("GET", "/favorites/1", "", 200)
+	// A new entry is dated today in the site's zone, and the page says so.
+	day := strings.TrimSpace(field(c.expect("GET", p+"/1", "", 200), "sort_date"))
+	now := time.Now().In(c.a.Config.Zone())
+	if day != now.Format(time.DateOnly) && day != now.Add(-time.Minute).Format(time.DateOnly) {
+		t.Fatal("collection date", day)
+	}
+	if !strings.Contains(c.expect("GET", "/favorites/1", "", 200), "<dt>收藏日期</dt><dd>"+day) || !strings.Contains(c.expect("GET", "/admin", "", 200), "<time>"+day) {
+		t.Fatal("collection date is not shown")
+	}
 	c.expect("GET", "/favorites", "", 200)
 	c.expect("DELETE", "/private/favorites/1", "", 204)
+}
+
+func TestContactAndDateline(t *testing.T) {
+	c := setup(t)
+	c.content()
+	if strings.Contains(c.expect("GET", "/", "", 200), "联系作者") {
+		t.Fatal("empty contact shown")
+	}
+	c.login()
+	for _, bad := range []string{"me", "javascript:alert(1)", "mailto:me@example.org", "Me <me@example.org>"} {
+		c.expect("PUT", "/private/settings/site", httpx.Marshal(httpx.Object{"contact": bad}), 400)
+	}
+	c.expect("PUT", "/private/settings/site", `{"contact":"https://example.org/me"}`, 200)
+	if !strings.Contains(c.expect("GET", "/", "", 200), `href="https://example.org/me"`) {
+		t.Fatal("contact address")
+	}
+	c.expect("PUT", "/private/settings/site", `{"contact":"me@example.org"}`, 200)
+	footer := c.expect("GET", "/p/posts", "", 200)
+	last := 0
+	for _, want := range []string{"<h1>文章 posts</h1>", "发布于 <time>2026-06-12</time>", "<span>Go</span>", "约 1 分钟", ">归档<", ">RSS ↗<", `href="mailto:me@example.org">联系作者 ↗<`, "回到顶部"} {
+		at := strings.Index(footer[last:], want)
+		if at < 0 {
+			t.Fatal("missing or out of order:", want)
+		}
+		last += at
+	}
+	if strings.Contains(footer, "更新于") {
+		t.Fatal("no update date was given")
+	}
 }

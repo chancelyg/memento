@@ -9,6 +9,7 @@ import (
 	"html/template"
 	"io"
 	"io/fs"
+	"math"
 	"net/url"
 	"os"
 	"path"
@@ -16,6 +17,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/yuin/goldmark"
@@ -55,12 +57,14 @@ type Article struct {
 	// source file's for a local directory, the last commit's for a repository.
 	Modified time.Time `yaml:"-"`
 
-	Kind  string        `yaml:"-"`
-	File  string        `yaml:"-"` // path inside the published tree
-	Body  string        `yaml:"-"`
-	HTML  template.HTML `yaml:"-"`
-	TOC   []heading     `yaml:"-"`
-	Image string        `yaml:"-"` // cover: absolute URL or media path
+	Kind string        `yaml:"-"`
+	File string        `yaml:"-"` // path inside the published tree
+	Body string        `yaml:"-"`
+	HTML template.HTML `yaml:"-"`
+	TOC  []heading     `yaml:"-"`
+	// Minutes is the estimated reading time, at least one.
+	Minutes int    `yaml:"-"`
+	Image   string `yaml:"-"` // cover: absolute URL or media path
 	// Files maps each image the article references to its ETag. Only these
 	// files are served for the article.
 	Files map[string]string `yaml:"-"`
@@ -132,16 +136,53 @@ func (p *Article) image(root, ref string) (string, error) {
 
 func local(u *url.URL) bool { return !u.IsAbs() && u.Host == "" && !strings.HasPrefix(u.Path, "/") }
 
+// Reading speed for the estimate: characters of Chinese, Japanese or Korean,
+// and words of other languages, per minute.
+const (
+	charsPerMinute = 400
+	wordsPerMinute = 220
+)
+
+// minutes estimates how long the prose takes to read, rounded up.
+func minutes(prose string) int {
+	chars, words, inWord := 0, 0, false
+	for _, r := range prose {
+		switch {
+		case unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul):
+			chars++
+			inWord = false
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			if !inWord {
+				words++
+			}
+			inWord = true
+		case r != '\'' && r != '’':
+			inWord = false
+		}
+	}
+	return max(1, int(math.Ceil(float64(chars)/charsPerMinute+float64(words)/wordsPerMinute)))
+}
+
 func (p *Article) render(root string, d *diagrams) error {
 	src := []byte(p.Body)
 	doc := md.Parser().Parse(text.NewReader(src))
 	var remote []*ast.Image
 	var plantuml []*ast.FencedCodeBlock
+	var prose strings.Builder
 	err := ast.Walk(doc, func(n ast.Node, enter bool) (ast.WalkStatus, error) {
 		if !enter {
 			return ast.WalkContinue, nil
 		}
+		if n.Type() == ast.TypeBlock {
+			prose.WriteByte('\n')
+		}
 		switch node := n.(type) {
+		case *ast.Text:
+			// Code blocks keep their lines elsewhere, so they are not counted.
+			prose.Write(node.Segment.Value(src))
+			if node.SoftLineBreak() || node.HardLineBreak() {
+				prose.WriteByte('\n')
+			}
 		case *ast.Paragraph:
 			if p.Summary == "" {
 				words := []rune(strings.Join(strings.Fields(string(node.Text(src))), " "))
@@ -186,6 +227,7 @@ func (p *Article) render(root string, d *diagrams) error {
 	if err != nil {
 		return err
 	}
+	p.Minutes = minutes(prose.String())
 	for _, img := range remote {
 		label := strings.TrimSpace(string(img.Text(src)))
 		if label == "" {

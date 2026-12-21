@@ -90,7 +90,9 @@ func canonicalKind(s string) string {
 	return s
 }
 
-func normalize(m httpx.Object, create bool) (httpx.Object, bool) {
+// normalize checks the plain fields. today is the collection date given to a
+// new entry that names none.
+func normalize(m httpx.Object, create bool, today string) (httpx.Object, bool) {
 	out := httpx.Object{}
 	for _, k := range strings.Fields("type name sort_date url release_date summary") {
 		v, ok := m[k]
@@ -123,7 +125,7 @@ func normalize(m httpx.Object, create bool) (httpx.Object, bool) {
 			return nil, false
 		}
 		if out["sort_date"] == nil {
-			out["sort_date"] = time.Now().UTC().Format(time.DateOnly)
+			out["sort_date"] = today
 		}
 	}
 	if v, ok := m["rating"]; ok {
@@ -201,7 +203,7 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, 400)
 		return
 	}
-	values, ok := normalize(m, create)
+	values, ok := normalize(m, create, time.Now().In(a.Auth.Config.Zone()).Format(time.DateOnly))
 	if !ok {
 		httpx.Fail(w, 400)
 		return

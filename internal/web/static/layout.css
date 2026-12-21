@@ -83,6 +83,8 @@ h1[tabindex="-1"]:focus { outline: none; }
 .conversation p { max-width: 44rem; white-space: pre-wrap; }
 .excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .paired { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: .75rem; }
+.composer { display: grid; grid-template-rows: minmax(7.5rem, auto); width: 100%; }
+.composer > * { resize: none; }
 .writing { display: grid; grid-template-rows: minmax(12rem, auto); width: 100%; }
 .disclosure > summary, .prose summary { display: list-item; cursor: pointer; list-style: disclosure-closed inside; }
 .disclosure[open] > summary, .prose details[open] > summary { list-style-type: disclosure-open; margin-bottom: .8rem; }
@@ -116,6 +118,7 @@ time { font-variant-numeric: tabular-nums; }
 .contents { max-height: min(65vh, calc(100dvh - 8rem)); overflow-y: auto; padding: .2rem .45rem .2rem .2rem; overscroll-behavior: contain; display: grid; gap: 0; margin-top: 1rem; }
 .prose { min-width: 0; font-size: 1.125rem; line-height: 1.85; line-break: strict; }
 .prose h1 { margin: .6rem 0 1.55rem; }
+.prose > .dateline { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin: -.75rem 0 2rem; padding-bottom: 1.1rem; border-bottom: 1px solid var(--border); color: var(--muted-foreground); font-size: .875rem; line-height: 1.6; }
 .prose h2 { font-size: 1.5rem; margin: 2.1em 0 .8em; scroll-margin-top: 1.5rem; }
 .prose > p, .prose > ol, .prose > blockquote { margin-block: 1.25em; }
 .prose > ol { list-style: decimal; padding-left: 1.6em; }
@@ -158,7 +161,23 @@ figcaption { text-align: center; margin-top: .6rem; }
 .comments { border-top: 1px solid var(--border); margin-top: 3rem; font-size: 1rem; }
 .comments > form { margin-top: 1.5rem; }
 .comments h2 { margin-top: 1.65rem; }
+.comments h3 { font-weight: 600; }
 .comments .conversation p { margin-block: .2rem; }
+
+/* Full-window image viewer. The image is sized by its width attribute and
+   panned by scrolling the figure. */
+html:has(.viewer[open]) { overflow: hidden; }
+.viewer { width: 100%; height: 100dvh; max-width: none; max-height: none; background: var(--background); color: var(--foreground); }
+.viewer[open] { display: grid; grid-template: auto minmax(0,1fr) auto / minmax(0,1fr); }
+.viewer > div { padding: .5rem max(1rem, env(safe-area-inset-right)) .5rem max(1rem, env(safe-area-inset-left)); }
+.viewer > .heading { flex-wrap: nowrap; font-size: .875rem; color: var(--muted-foreground); }
+.viewer .heading > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viewer > .action-strip { justify-content: center; padding-bottom: calc(.5rem + env(safe-area-inset-bottom)); }
+.viewer output, .viewer .action-strip { font-variant-numeric: tabular-nums; }
+.viewer figure { display: flex; overflow: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; scrollbar-width: none; }
+.viewer img { flex: none; max-width: none; height: auto; margin: auto; cursor: zoom-in; user-select: none; }
+.viewer[data-zoomed] img { cursor: grab; }
+.viewer[data-dragging] img { cursor: grabbing; }
 
 /* Date navigation and shared field groups */
 .timeline { display: grid; grid-template-columns: minmax(0,1fr); gap: 1.1rem; }

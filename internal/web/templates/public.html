@@ -32,7 +32,8 @@
 <form method="post" class="fieldset" id="unlock"><label class="field">文章密码<input class="input" type="password" name="password" required></label>
 <button class="btn">阅读</button><output></output></form></section>
 {{else}}<section class="reading{{if not .Post.TOC}} uninterrupted{{end}}"><div>
-<article class="prose">{{with .Post}}<small>{{.Date}} · {{label .Kind}}{{if .Updated}} · 更新于 {{.Updated}}{{end}}</small><h1>{{.Title}}</h1>
+<article class="prose">{{with .Post}}<h1>{{.Title}}</h1>
+<div class="dateline"><span>发布于 <time>{{.Date}}</time></span>{{if and .Updated (ne .Updated .Date)}}<span>更新于 <time>{{.Updated}}</time></span>{{end}}<span>{{if .Categories}}{{.Topic}}{{else}}{{label .Kind}}{{end}}</span><span>约 {{.Minutes}} 分钟</span></div>
 {{with .TOC}}<noscript><details><summary>目录</summary>{{template "toc" .}}</details></noscript>{{end}}
 {{.HTML}}
 {{if .Copy}}<a href="{{.URL}}/source">Markdown 原文</a>{{end}}{{end}}</article>
@@ -42,17 +43,18 @@
 {{if .ParentURL}}<a class="quotation" href="{{.ParentURL}}" aria-label="查看 {{.ParentName}} 的原留言"><span class="excerpt">{{.ParentText}}</span></a>{{end}}
 <p>{{.Body}}</p><button type="button" class="btn" data-variant="outline" data-size="sm" data-reply="{{.ID}}" data-author="{{.Author}}">回复</button></article>{{end}}</div>
 <nav class="row-actions">{{template "links" .CommentLinks}}</nav>
-<form method="post" class="fieldset" id="comment"><input type="hidden" name="parent" value="0"><input type="hidden" name="website"><button type="button" hidden id="reply" class="btn" data-variant="ghost"></button>
-{{if not .CSRF}}<label class="field">昵称<input class="input" name="author" maxlength="50" required></label>{{end}}
-<label class="field">留言<textarea class="textarea" rows="4" name="body" maxlength="3000" required></textarea></label>
-<button class="btn">提交</button><output></output></form></section></div>
+<form method="post" class="card" id="comment"><header><h3>发表留言</h3><div class="card-action"><button type="button" hidden id="reply" class="btn" data-variant="ghost" data-size="sm">取消回复</button></div></header>
+<section class="fieldset"><input type="hidden" name="parent" value="0"><input type="hidden" name="website">
+{{if not .CSRF}}<div class="profile-pair"><label class="field">昵称<input class="input" name="author" maxlength="50" required autocomplete="nickname"></label></div>{{end}}
+<label class="field">留言<span class="composer"><textarea class="textarea" rows="5" name="body" maxlength="3000" required></textarea></span></label></section>
+<footer class="heading"><output aria-live="polite"></output><button class="btn">提交</button></footer></form></section></div>
 {{with .Post.TOC}}<aside><strong>目录</strong>{{template "toc" .}}</aside>
 <div class="floating-index" hidden><button type="button" class="btn" data-variant="outline" aria-haspopup="dialog" aria-controls="outline">
 <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 5h2m2 0h12M2 10h2m2 0h12M2 15h2m2 0h12"/></svg>目录</button></div>
 <dialog class="dialog" id="outline" aria-labelledby="outline-title"><div><div class="heading"><h2 id="outline-title">目录</h2><form method="dialog"><button class="btn" data-variant="ghost" aria-label="关闭目录">×</button></form></div>{{template "toc" .}}</div></dialog>{{end}}</section>{{end}}{{end}}
 {{define "work"}}<section class="work">{{if .has_image}}<img src="{{.image_url}}" alt="{{.name}}">{{else}}<span class="vacant">暂无海报</span>{{end}}
 <article class="prose"><small>{{label .type}}</small><h1>{{.name}}</h1><p>{{text .summary}}</p>
-<dl class="facts">{{if .aka}}<dt>别名</dt><dd>{{display .aka}}</dd>{{end}}{{if .genres}}<dt>类型</dt><dd>{{display .genres}}</dd>{{end}}
+<dl class="facts"><dt>收藏日期</dt><dd>{{.sort_date}}</dd>{{if .aka}}<dt>别名</dt><dd>{{display .aka}}</dd>{{end}}{{if .genres}}<dt>类型</dt><dd>{{display .genres}}</dd>{{end}}
 {{if .rating}}<dt>评分</dt><dd>{{score .rating}} / 10</dd>{{end}}{{if text .release_date}}<dt>发行日期</dt><dd>{{text .release_date}}</dd>{{end}}
 {{range $key,$v:=.extra}}<dt>{{fieldName $key}}</dt><dd>{{display $v}}</dd>{{end}}</dl>
 {{if text .url}}<a href="{{text .url}}" rel="noreferrer">来源 ↗</a>{{end}} <a href="/favorites">返回收藏</a></article></section>{{end}}

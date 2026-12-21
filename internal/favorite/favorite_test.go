@@ -12,18 +12,18 @@ import (
 
 func TestFavoriteFields(t *testing.T) {
 	for _, s := range []string{"电影", "Movie", "MOVIE", "movie"} {
-		v, ok := normalize(httpx.Object{"type": s, "name": " x ", "genres": "drama", "rating": float64(0)}, true)
-		if !ok || v["name"] != "x" || v["type"] != "movie" || v["genres"] != `["drama"]` || v["sort_date"] == nil {
+		v, ok := normalize(httpx.Object{"type": s, "name": " x ", "genres": "drama", "rating": float64(0)}, true, "2026-01-02")
+		if !ok || v["name"] != "x" || v["type"] != "movie" || v["genres"] != `["drama"]` || v["sort_date"] != "2026-01-02" {
 			t.Error(s)
 		}
 	}
 	for _, bad := range []httpx.Object{{"type": "film"}, {"type": nil}, {"name": ""}, {"sort_date": nil}, {"rating": -0.1}, {"rating": 10.1}, {"url": "javascript:alert(1)"}, {"genres": true}} {
-		if _, ok := normalize(bad, false); ok {
+		if _, ok := normalize(bad, false, ""); ok {
 			t.Error(bad)
 		}
 	}
 	for _, key := range []string{"summary", "rating", "url", "release_date", "genres", "aka"} {
-		v, ok := normalize(httpx.Object{key: nil}, false)
+		v, ok := normalize(httpx.Object{key: nil}, false, "")
 		val, has := v[key]
 		if !ok || !has || val != nil {
 			t.Error(key)

@@ -272,12 +272,13 @@ submit('#unlock', async (_, data) => {
 for (const el of all('[data-reply]')) el.onclick = () => {
   $('#comment input[name=parent]').value = el.dataset.reply;
   $('#reply').hidden = false;
-  $('#reply').textContent = '回复 ' + el.dataset.author + ' · 取消';
+  $('#comment h3').textContent = '回复 ' + el.dataset.author;
   $('#comment textarea').focus();
 };
 if ($('#reply')) $('#reply').onclick = () => {
   $('#comment input[name=parent]').value = '0';
   $('#reply').hidden = true;
+  $('#comment h3').textContent = '发表留言';
 };
 submit('#comment', async (form, data) => {
   data.parent = Number(data.parent);
@@ -326,31 +327,114 @@ for (const table of all('.prose table')) {
   wrap.append(table);
 }
 const photos = all('.prose img');
-let photoIndex = 0;
-function showPhoto(index) {
-  photoIndex = (index + photos.length) % photos.length;
-  const photo = photos[photoIndex];
-  $('#zoom img').src = photo.src;
-  $('#zoom img').alt = photo.alt;
-  $('#zoom figcaption').textContent = photo.title || photo.alt;
-  if (!$('#zoom').open) $('#zoom').showModal();
-}
-if (photos.length > 1) {
-  const move = delta => showPhoto(photoIndex + delta);
-  $('#zoom footer').prepend(button('上一张', () => move(-1)), button('下一张', () => move(1)));
-  $('#zoom').onkeydown = e => {
-    if (e.key === 'ArrowLeft') move(-1);
-    if (e.key === 'ArrowRight') move(1);
+// The viewer opens at a size that fits the window. Zooming changes the image's
+// width; panning is the figure's own scrolling, which mouse dragging also drives.
+const openPhoto = photos.length ? photoViewer() : null;
+function photoViewer() {
+  const viewer = $('#zoom'), stage = $('#zoom figure'), image = $('#zoom img');
+  let index = 0, scale = 1, fitted = true;
+  const fit = () => Math.min(1, stage.clientWidth / image.naturalWidth, stage.clientHeight / image.naturalHeight);
+  const limit = () => Math.max(2, fit() * 4);
+  // Keeps the image point under (x, y) in place; the window centre by default.
+  function zoom(value, x, y) {
+    if (!image.naturalWidth) return;
+    const least = fit(), box = stage.getBoundingClientRect();
+    x ??= box.left + box.width / 2;
+    y ??= box.top + box.height / 2;
+    const before = image.getBoundingClientRect();
+    const across = (x - before.left) / before.width, down = (y - before.top) / before.height;
+    scale = Math.min(limit(), Math.max(least, value));
+    fitted = scale <= least * 1.001;
+    image.width = Math.max(1, Math.floor(image.naturalWidth * scale));
+    const after = image.getBoundingClientRect();
+    stage.scrollLeft += after.left + across * after.width - x;
+    stage.scrollTop += after.top + down * after.height - y;
+    viewer.toggleAttribute('data-zoomed', !fitted);
+    $('#zoom-scale').textContent = Math.round(scale * 100) + '%';
+    $('#zoom-out').disabled = fitted;
+    $('#zoom-in').disabled = scale >= limit() * .999;
+  }
+  function show(next) {
+    index = (next + photos.length) % photos.length;
+    const photo = photos[index];
+    image.hidden = true;
+    image.src = photo.src;
+    image.alt = photo.alt;
+    $('#zoom-caption').textContent = photo.title || photo.alt;
+    $('#zoom-count').textContent = index + 1 + ' / ' + photos.length;
+    if (!viewer.open) viewer.showModal();
+  }
+  image.onload = () => { image.hidden = false; zoom(0); };
+  image.onerror = () => { image.hidden = false; $('#zoom-caption').textContent = '图片加载失败'; };
+  $('#zoom-previous').hidden = $('#zoom-next').hidden = photos.length < 2;
+  $('#zoom-previous').onclick = () => show(index - 1);
+  $('#zoom-next').onclick = () => show(index + 1);
+  $('#zoom-in').onclick = () => zoom(scale * 1.5);
+  $('#zoom-out').onclick = () => zoom(scale / 1.5);
+  $('#zoom-scale').onclick = () => zoom(0);
+  viewer.onkeydown = e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'ArrowLeft') show(index - 1);
+    else if (e.key === 'ArrowRight') show(index + 1);
+    else if (e.key === '+' || e.key === '=') zoom(scale * 1.5);
+    else if (e.key === '-') zoom(scale / 1.5);
+    else if (e.key === '0') zoom(0);
+    else return;
+    e.preventDefault();
   };
-  let start;
-  $('#zoom').ontouchstart = e => { start = e.touches.length === 1 ? e.touches[0] : null; };
-  $('#zoom').ontouchend = e => {
-    if (!start) return;
-    const dx = e.changedTouches[0].clientX - start.clientX;
-    const dy = e.changedTouches[0].clientY - start.clientY;
-    if (Math.abs(dx) > Math.max(55, 2 * Math.abs(dy))) move(dx < 0 ? 1 : -1);
-    start = null;
+  viewer.onclose = () => { photos[index].focus({ preventScroll: true }); photos[index].scrollIntoView({ block: 'nearest' }); };
+  window.addEventListener('resize', () => { if (viewer.open) zoom(fitted ? 0 : scale); });
+  stage.addEventListener('wheel', e => {
+    e.preventDefault();
+    const lines = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 30 : 1;
+    const delta = Math.max(-150, Math.min(150, e.deltaY * lines));
+    zoom(scale * Math.exp(-delta * (e.ctrlKey ? .01 : .002)), e.clientX, e.clientY);
+  }, { passive: false });
+  // Mouse: drag to pan, click the image to zoom, click beside it to close.
+  let drag, moved = false;
+  stage.onpointerdown = e => {
+    moved = false;
+    if (e.pointerType !== 'mouse' || e.button || fitted) return;
+    e.preventDefault();
+    drag = { x: e.clientX, y: e.clientY, left: stage.scrollLeft, top: stage.scrollTop };
+    stage.setPointerCapture(e.pointerId);
   };
+  stage.onpointermove = e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.hypot(dx, dy) > 4) { moved = true; viewer.toggleAttribute('data-dragging', true); }
+    stage.scrollTo(drag.left - dx, drag.top - dy);
+  };
+  stage.onpointerup = stage.onpointercancel = () => { drag = null; viewer.removeAttribute('data-dragging'); };
+  stage.onclick = e => {
+    // The second click of a double click must not undo the first.
+    if (moved || e.detail > 1) return;
+    const box = image.getBoundingClientRect();
+    const inside = e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
+    if (inside) zoom(fitted ? scale * 2.5 : 0, e.clientX, e.clientY);
+    else viewer.close();
+  };
+  // Touch: one finger scrolls, or swipes between fitted images; two pinch.
+  let swipe, pinch;
+  const span = e => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+  stage.addEventListener('touchstart', e => {
+    swipe = e.touches.length === 1 && fitted ? e.touches[0] : null;
+    pinch = e.touches.length === 2 ? { span: span(e), scale } : null;
+  }, { passive: true });
+  stage.addEventListener('touchmove', e => {
+    if (!pinch || e.touches.length !== 2) return;
+    e.preventDefault();
+    zoom(pinch.scale * span(e) / pinch.span, (e.touches[0].clientX + e.touches[1].clientX) / 2, (e.touches[0].clientY + e.touches[1].clientY) / 2);
+  }, { passive: false });
+  stage.addEventListener('touchend', e => {
+    if (e.touches.length < 2) pinch = null;
+    if (!swipe || e.touches.length) return;
+    const dx = e.changedTouches[0].clientX - swipe.clientX;
+    const dy = e.changedTouches[0].clientY - swipe.clientY;
+    if (Math.abs(dx) > Math.max(55, 2 * Math.abs(dy))) show(index + (dx < 0 ? 1 : -1));
+    swipe = null;
+  }, { passive: true });
+  return show;
 }
 for (const img of photos) {
   if (img.title && img.parentNode.childNodes.length === 1) {
@@ -360,7 +444,7 @@ for (const img of photos) {
   }
   img.loading = 'lazy';
   img.tabIndex = 0;
-  img.onclick = () => showPhoto(photos.indexOf(img));
+  img.onclick = () => openPhoto(photos.indexOf(img));
   img.onkeydown = e => { if (e.key === 'Enter') img.click(); };
 }
 const outline = $('#outline');
@@ -538,6 +622,7 @@ if ($('#tabs')) {
     for (const [k,v] of Object.entries(item)) if (form.elements.namedItem(k)) {
       form.elements.namedItem(k).value = v == null ? '' : ['extra','genres','aka'].includes(k) ? JSON.stringify(v) : v;
     }
+    form.elements.sort_date.dispatchEvent(new Event('change', { bubbles: true }));
     form.elements.poster.required = false;
     form.querySelector('h3').textContent = '编辑收藏';
     form.hidden = false;

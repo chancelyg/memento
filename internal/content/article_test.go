@@ -63,3 +63,26 @@ func TestParseRejects(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestMinutes(t *testing.T) {
+	for _, c := range []struct {
+		body string
+		want int
+	}{
+		{"", 1},
+		{strings.Repeat("字", 400), 1},
+		{strings.Repeat("字", 401), 2},
+		{strings.Repeat("word ", 440), 2},
+		{strings.Repeat("one\n", 440), 2},
+		{strings.Repeat("字", 200) + "\n\n" + strings.Repeat("it's ", 110), 1},
+		{"短文\n\n```go\n" + strings.Repeat("字", 4000) + "\n```\n", 1},
+	} {
+		p := &Article{Body: c.body}
+		if err := p.render("", nil); err != nil {
+			t.Fatal(err)
+		}
+		if p.Minutes != c.want {
+			t.Errorf("%.12q: got %d, want %d", c.body, p.Minutes, c.want)
+		}
+	}
+}

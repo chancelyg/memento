@@ -14,7 +14,7 @@
 | 日记 | [查询日记](#日记只读) |
 | `GET /api/comments/pending` | 返回待审核数 pending 和最新 ID latest_id |
 | `POST /api/refresh` | [刷新内容](../README.md#刷新后仍然是旧文章) |
-| `GET` 或 `PUT /api/settings/site` | 读取或部分更新 name、welcome、slogan、contact、icon |
+| `GET` 或 `PUT /api/settings/site` | 读取或部分更新 name、welcome、slogan、contact、icon；contact 为网址或邮箱 |
 
 site 不能修改私人资料。icon 必须是与站点同源的地址。
 
@@ -55,11 +55,11 @@ GET /api/favorites?type=book&q=Walden
 
 示例地址需要换成实际的公网图片。离线时把 `image_url` 换成 `image_base64`，两者只能提供一个。海报上限 10 MiB，收藏请求上限 20 MiB。成功返回 201 和新条目。
 
-可以同时给出 `url`、`aka`、`genres`、`release_date`、`summary`、`rating` 和 `sort_date`。评分范围 0 到 10，排序日期默认 UTC 当天。来源链接限 HTTP(S)。
+可以同时给出 `url`、`aka`、`genres`、`release_date`、`summary`、`rating` 和 `sort_date`。评分范围 0 到 10，`sort_date` 是收藏日期，格式 YYYY-MM-DD，决定排列顺序，默认取站点时区的当天。来源链接限 HTTP(S)。
 
 ### 更新与删除
 
-`PUT /api/favorites/{id}` 只修改传入字段。例如只发 `{"rating":9}` 不会换海报或改变排序日期。可空字段可以用 null 清除，但名称、类型、海报和排序日期不能这样清空。
+`PUT /api/favorites/{id}` 只修改传入字段。例如只发 `{"rating":9}` 不会换海报或改变收藏日期。可空字段可以用 null 清除，但名称、类型、海报和收藏日期不能这样清空。
 
 作者、导演、发行商等专属字段会并入 `extra`。也可以直接传这个对象；同名时显式 extra 优先。更新只合并第一层，空对象不会清空原值，键值 null 不表示删除键。
 
