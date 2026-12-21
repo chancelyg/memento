@@ -1,10 +1,10 @@
-PRAGMA user_version=3;
+PRAGMA user_version=4;
 CREATE TABLE config(id INTEGER PRIMARY KEY CHECK(id=1), security TEXT NOT NULL, site TEXT NOT NULL);
 CREATE TABLE sessions(token TEXT PRIMARY KEY, csrf TEXT NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE challenges(token TEXT PRIMARY KEY, expires INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE otp(id INTEGER PRIMARY KEY CHECK(id=1), step INTEGER NOT NULL);
 INSERT INTO otp VALUES(1,-1);
-CREATE TABLE comments(id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT NOT NULL, parent INTEGER REFERENCES comments(id), author TEXT NOT NULL, body TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('pending','approved','rejected')), owner INTEGER NOT NULL, created TEXT NOT NULL);
+CREATE TABLE comments(id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT NOT NULL, parent INTEGER REFERENCES comments(id), author TEXT NOT NULL, body TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('pending','approved','rejected')), owner INTEGER NOT NULL, created TEXT NOT NULL, site TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '');
 CREATE INDEX comment_target ON comments(slug,status,id);
 CREATE TABLE site_banner(id INTEGER PRIMARY KEY CHECK(id=1), revision TEXT NOT NULL, image BLOB NOT NULL);
 CREATE TABLE favorites (

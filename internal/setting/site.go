@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/http"
-	"net/mail"
 	"net/url"
 	"slices"
 	"strings"
@@ -38,16 +37,10 @@ type Site struct {
 	Bio        string `json:"bio"`
 }
 
-// mailbox reports whether s is a bare address such as name@example.org.
-func mailbox(s string) bool {
-	a, err := mail.ParseAddress(s)
-	return err == nil && a.Address == s
-}
-
 // ContactURL is the link behind the stored contact, which is either a web
 // address or a mailbox.
 func (s Site) ContactURL() string {
-	if !mailbox(s.Contact) {
+	if !httpx.Mailbox(s.Contact) {
 		return s.Contact
 	}
 	return "mailto:" + url.PathEscape(s.Contact)
@@ -122,7 +115,7 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 				httpx.Fail(w, 400)
 				return
 			}
-			if k == "contact" && v != "" && !httpx.WebURL(v) && !mailbox(v) {
+			if k == "contact" && v != "" && !httpx.WebURL(v) && !httpx.Mailbox(v) {
 				httpx.Reply(w, 400, "联系方式应为邮箱，或以 http(s):// 开头的网址")
 				return
 			}

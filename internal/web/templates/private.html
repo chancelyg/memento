@@ -162,7 +162,7 @@
 </nav>
 <div class="console-panels">
 <section id="panel-review" class="stack settings"><div class="heading"><h2>留言审核</h2><button type="button" id="notify" class="btn" data-variant="outline" hidden>开启通知</button></div>
-{{if .Comments}}<div class="card"><section class="admin-list">{{range .Comments}}<article><header><strong>{{.Author}}</strong><small><a href="/p/{{.Slug}}">{{or .ArticleTitle .Slug}}</a> · {{.Created}}</small>{{if eq .Status "pending"}}<span class="badge" data-variant="secondary">待审核</span>{{end}}</header>
+{{if .Comments}}<div class="card"><section class="admin-list">{{range .Comments}}<article><header><strong>{{.Author}}</strong><small><a href="/p/{{.Slug}}">{{or .ArticleTitle .Slug}}</a> · {{.Created}}{{with .Site}} · <a href="{{.}}" rel="nofollow ugc noopener">{{.}}</a>{{end}}{{with .Email}} · <a href="mailto:{{.}}">{{.}}</a>{{end}}</small>{{if eq .Status "pending"}}<span class="badge" data-variant="secondary">待审核</span>{{end}}</header>
 {{if gt (len .Body) 300}}<details class="disclosure"><summary>{{printf "%.70s" .Body}}… 展开</summary><p>{{.Body}}</p></details>{{else}}<p>{{.Body}}</p>{{end}}<div class="row-actions" data-comment="{{.ID}}">
 {{if eq .Status "pending"}}<button class="btn" data-size="sm" data-status="approved">通过</button><button class="btn" data-size="sm" data-variant="outline" data-status="rejected">丢弃</button>{{else}}<button class="btn" data-size="sm" data-variant="outline" data-status="pending">撤销通过</button>{{end}}</div></article>{{end}}</section></div>{{else}}<p>暂无留言。</p>{{end}}
 <nav class="row-actions">{{template "links" .CommentLinks}}</nav></section>

@@ -40,6 +40,9 @@ var migrations = []string{
 UPDATE config SET security=json_remove(security,'$.Keys');`,
 	// 3: the site icon can be uploaded, like the homepage banner.
 	`CREATE TABLE site_icon(id INTEGER PRIMARY KEY CHECK(id=1), revision TEXT NOT NULL, image BLOB NOT NULL);`,
+	// 4: visitors may leave a website and a private email address.
+	`ALTER TABLE comments ADD COLUMN site TEXT NOT NULL DEFAULT '';
+ALTER TABLE comments ADD COLUMN email TEXT NOT NULL DEFAULT '';`,
 }
 
 // Version is the schema version this program reads and writes.

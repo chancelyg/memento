@@ -48,7 +48,7 @@ func version1(t *testing.T, dir string, setup string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.Exec("DROP TABLE api_keys; DROP TABLE site_icon; PRAGMA user_version=1; " + setup); err != nil {
+	if _, err = db.Exec("DROP TABLE api_keys; DROP TABLE site_icon; ALTER TABLE comments DROP COLUMN site; ALTER TABLE comments DROP COLUMN email; PRAGMA user_version=1; " + setup); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
@@ -69,6 +69,23 @@ func TestMigrateAPIKeys(t *testing.T) {
 	}
 	if security != `{"Username":"admin"}` || keys != 0 {
 		t.Fatal("old keys kept:", security, keys)
+	}
+}
+
+func TestMigrateComments(t *testing.T) {
+	dir := t.TempDir()
+	version1(t, dir, `INSERT INTO comments(slug,author,body,status,owner,created) VALUES('a','guest','kept','approved',0,'2025-01-01')`)
+	db, err := Open(dir, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var author, body, site, email string
+	if err = db.QueryRow("SELECT author,body,site,email FROM comments").Scan(&author, &body, &site, &email); err != nil {
+		t.Fatal(err)
+	}
+	if author != "guest" || body != "kept" || site != "" || email != "" {
+		t.Fatal("old comment changed:", author, body, site, email)
 	}
 }
 

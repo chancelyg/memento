@@ -5,6 +5,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/mail"
 	"net/url"
 	"strconv"
 	"strings"
@@ -76,4 +77,10 @@ func Date(s string) bool {
 func WebURL(s string) bool {
 	u, e := url.Parse(s)
 	return e == nil && u.Hostname() != "" && u.User == nil && (u.Scheme == "http" || u.Scheme == "https")
+}
+
+// Mailbox reports whether s is a bare address such as name@example.org.
+func Mailbox(s string) bool {
+	a, err := mail.ParseAddress(s)
+	return err == nil && a.Address == s
 }

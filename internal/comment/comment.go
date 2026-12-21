@@ -21,6 +21,7 @@ type Service struct {
 	Auth     *auth.Service
 	Content  *content.Service
 	Settings *setting.Service
+	limit    limiter
 }
 
 type Comment struct {
@@ -28,6 +29,8 @@ type Comment struct {
 	ArticleTitle, ParentURL, ParentName, ParentText string
 	ParentRank                                      int
 	Slug, Author, Body, Status, Created             string
+	Site                                            string // https address, may be blank
+	Email                                           string // only filled for the administration
 	Owner                                           bool
 }
 
@@ -56,7 +59,7 @@ func signature(author string, owner bool, ownerName string) string {
 // only needed inside one article's thread.
 func (a *Service) List(slug string, admin bool, limit, offset int) []Comment {
 	publicName := a.ownerName()
-	rows, e := a.DB.Query(`SELECT c.id,c.slug,coalesce(p.id,0),c.author,c.body,c.status,c.owner,c.created,
+	rows, e := a.DB.Query(`SELECT c.id,c.slug,coalesce(p.id,0),c.author,c.body,c.status,c.owner,c.created,c.site,c.email,
  coalesce(p.author,''),coalesce(p.owner,0),coalesce(substr(p.body,1,110),''),
  CASE WHEN p.id IS NULL OR ?='' THEN 0 ELSE (SELECT count(*) FROM comments newer WHERE newer.slug=c.slug AND newer.status='approved' AND newer.id>p.id) END
  FROM comments c LEFT JOIN comments p ON p.id=c.parent AND p.slug=c.slug AND p.status='approved'
@@ -68,7 +71,7 @@ func (a *Service) List(slug string, admin bool, limit, offset int) []Comment {
 	for rows.Next() {
 		var c Comment
 		var parentOwner bool
-		httpx.Check(rows.Scan(&c.ID, &c.Slug, &c.Parent, &c.Author, &c.Body, &c.Status, &c.Owner, &c.Created, &c.ParentName, &parentOwner, &c.ParentText, &c.ParentRank))
+		httpx.Check(rows.Scan(&c.ID, &c.Slug, &c.Parent, &c.Author, &c.Body, &c.Status, &c.Owner, &c.Created, &c.Site, &c.Email, &c.ParentName, &parentOwner, &c.ParentText, &c.ParentRank))
 		if c.Parent != 0 {
 			c.ParentName = signature(c.ParentName, parentOwner, publicName)
 		}
@@ -80,7 +83,12 @@ func (a *Service) List(slug string, admin bool, limit, offset int) []Comment {
 		if len(c.Created) >= 10 {
 			c.Created = c.Created[:10]
 		}
+		if !admin {
+			c.Email = ""
+		}
 		if !admin && slug == "" {
+			// The digest wraps each comment in a link, which cannot nest another.
+			c.Site = ""
 			if p == nil || p.Password != "" {
 				continue
 			}
@@ -112,6 +120,7 @@ type entry struct {
 	Title   string `json:"article_title"`
 	Parent  *int64 `json:"parent"`
 	Author  string `json:"author"`
+	Site    string `json:"site"`
 	Body    string `json:"body"`
 	Status  string `json:"status"`
 	Owner   bool   `json:"owner"`
@@ -138,7 +147,7 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 			httpx.Fail(w, 404)
 			return
 		}
-		a.add(w, p.Slug, a.Settings.Site().Nickname, req.Body, req.Parent, true)
+		a.add(w, Comment{Slug: p.Slug, Author: a.Settings.Site().Nickname, Body: req.Body, Parent: req.Parent, Owner: true}, "")
 		return
 	}
 	q := r.URL.Query()
@@ -152,14 +161,14 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 	args := []any{status, status, slug, slug}
 	var total int
 	httpx.Check(a.DB.QueryRow("SELECT count(*)"+where, args...).Scan(&total))
-	rows, e := a.DB.Query("SELECT id,slug,parent,author,body,status,owner,created"+where+" ORDER BY id DESC LIMIT ? OFFSET ?", append(args, size, (page-1)*size)...)
+	rows, e := a.DB.Query("SELECT id,slug,parent,author,site,body,status,owner,created"+where+" ORDER BY id DESC LIMIT ? OFFSET ?", append(args, size, (page-1)*size)...)
 	httpx.Check(e)
 	defer rows.Close()
 	idx, name := a.Content.Current(), a.ownerName()
 	items := []entry{}
 	for rows.Next() {
 		var c entry
-		httpx.Check(rows.Scan(&c.ID, &c.Slug, &c.Parent, &c.Author, &c.Body, &c.Status, &c.Owner, &c.Created))
+		httpx.Check(rows.Scan(&c.ID, &c.Slug, &c.Parent, &c.Author, &c.Site, &c.Body, &c.Status, &c.Owner, &c.Created))
 		c.Author = signature(c.Author, c.Owner, name)
 		if p := idx.BySlug[c.Slug]; p != nil {
 			c.Title = p.Title
@@ -177,8 +186,9 @@ func (a *Service) Submit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Author, Body, Website string
-		Parent                int64
+		Author, Body, Site, Email string
+		Website                   string // hidden from people; only bots fill it
+		Parent                    int64
 	}
 	if !httpx.Decode(r, &req) || req.Website != "" {
 		httpx.Fail(w, 400)
@@ -189,41 +199,57 @@ func (a *Service) Submit(w http.ResponseWriter, r *http.Request) {
 		if !a.Auth.Authorize(w, r) {
 			return
 		}
-		req.Author = a.Settings.Site().Nickname
+		req.Author, req.Site, req.Email = a.Settings.Site().Nickname, "", ""
 	}
-	a.add(w, p.Slug, req.Author, req.Body, req.Parent, owner)
+	a.add(w, Comment{Slug: p.Slug, Author: req.Author, Site: req.Site, Email: req.Email, Body: req.Body, Parent: req.Parent, Owner: owner}, visitor(r))
 }
 
 // add stores a comment and replies. The owner's are public at once; visitors'
-// wait for moderation.
-func (a *Service) add(w http.ResponseWriter, slug, author, body string, parent int64, owner bool) {
+// wait for moderation and are limited by from, the visitor's network address.
+func (a *Service) add(w http.ResponseWriter, c Comment, from string) {
 	status := "pending"
-	if owner {
+	if c.Owner {
 		status = "approved"
 	}
-	body, author = strings.TrimSpace(body), strings.TrimSpace(author)
-	if len([]rune(body)) > 3000 || len([]rune(author)) > 50 || body == "" || author == "" {
+	for _, s := range []*string{&c.Body, &c.Author, &c.Site, &c.Email} {
+		*s = strings.TrimSpace(*s)
+	}
+	if len([]rune(c.Body)) > 3000 || len([]rune(c.Author)) > 50 || c.Body == "" || c.Author == "" ||
+		c.Site != "" && (len(c.Site) > 200 || !strings.HasPrefix(c.Site, "https://") || !httpx.WebURL(c.Site)) ||
+		c.Email != "" && (len(c.Email) > 254 || !httpx.Mailbox(c.Email)) {
 		httpx.Fail(w, 400)
 		return
 	}
 	tx, e := a.DB.Begin()
 	httpx.Check(e)
 	defer tx.Rollback()
-	if parent != 0 {
+	if c.Parent != 0 {
 		var n int
-		httpx.Check(tx.QueryRow("SELECT count(*) FROM comments WHERE id=? AND slug=? AND status='approved'", parent, slug).Scan(&n))
+		httpx.Check(tx.QueryRow("SELECT count(*) FROM comments WHERE id=? AND slug=? AND status='approved'", c.Parent, c.Slug).Scan(&n))
 		if n == 0 {
 			httpx.Fail(w, 400)
 			return
 		}
 	}
 	var n int
-	httpx.Check(tx.QueryRow("SELECT count(*) FROM comments WHERE slug=? AND body=? AND created>?", slug, body, time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)).Scan(&n))
+	httpx.Check(tx.QueryRow("SELECT count(*) FROM comments WHERE slug=? AND body=? AND created>?", c.Slug, c.Body, time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)).Scan(&n))
 	if n > 0 {
 		httpx.Fail(w, 429)
 		return
 	}
-	res, e := tx.Exec("INSERT INTO comments(slug,parent,author,body,status,owner,created) VALUES(?,nullif(?,0),?,?,?,?,?)", slug, parent, author, body, status, owner, database.Stamp())
+	if !c.Owner {
+		httpx.Check(tx.QueryRow("SELECT count(*) FROM comments WHERE status='pending'").Scan(&n))
+		if n >= maxPending {
+			httpx.Reply(w, 503, "待审核留言过多，暂时不接收新留言。")
+			return
+		}
+		// Last, so refused comments cost visitors nothing.
+		if !a.limit.allow(from, time.Now()) {
+			httpx.Fail(w, 429)
+			return
+		}
+	}
+	res, e := tx.Exec("INSERT INTO comments(slug,parent,author,site,email,body,status,owner,created) VALUES(?,nullif(?,0),?,?,?,?,?,?,?)", c.Slug, c.Parent, c.Author, c.Site, c.Email, c.Body, status, c.Owner, database.Stamp())
 	httpx.Check(e)
 	id, e := res.LastInsertId()
 	httpx.Check(e)

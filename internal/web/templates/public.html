@@ -1,5 +1,5 @@
 {{define "filters"}}<nav class="action-strip">{{range .}}<a class="btn" data-variant="{{if .Active}}secondary{{else}}outline{{end}}" href="{{.URL}}" {{if .Active}}aria-current="page"{{end}}>{{.Title}}</a>{{end}}</nav>{{end}}
-{{define "byline"}}<div class="row-actions"><strong>{{.Author}}</strong>{{if .Owner}}<small>作者</small>{{end}}{{if .Parent}}<small>回复</small><strong>{{.ParentName}}</strong>{{end}}<time>{{.Created}}</time></div>{{end}}
+{{define "byline"}}<div class="row-actions">{{if .Site}}<a href="{{.Site}}" rel="nofollow ugc noopener"><strong>{{.Author}}</strong></a>{{else}}<strong>{{.Author}}</strong>{{end}}{{if .Owner}}<small>作者</small>{{end}}{{if .Parent}}<small>回复</small><strong>{{.ParentName}}</strong>{{end}}<time>{{.Created}}</time></div>{{end}}
 {{define "entries"}}<ul class="entries">{{range .}}<li><a href="{{.URL}}"><time>{{.Date}}</time><small>{{label .Kind}}</small><span>{{.Title}}</span></a></li>{{else}}<li>暂无文章</li>{{end}}</ul>{{end}}
 {{define "posters"}}<div class="posters">{{range .}}<a href="/favorites/{{.id}}">{{if .has_image}}<img loading="lazy" src="{{.image_url}}" alt="">{{else}}<span class="vacant">暂无海报</span>{{end}}<strong>{{.name}}</strong><small>{{label .type}}{{with text .release_date}} · {{.}}{{end}}</small></a>{{end}}</div>{{end}}
 {{define "list"}}
@@ -45,7 +45,8 @@
 <nav class="row-actions">{{template "links" .CommentLinks}}</nav>
 <form method="post" class="card" id="comment"><header><h3>发表留言</h3><div class="card-action"><button type="button" hidden id="reply" class="btn" data-variant="ghost" data-size="sm">取消回复</button></div></header>
 <section class="fieldset"><input type="hidden" name="parent" value="0"><input type="hidden" name="website">
-{{if not .CSRF}}<div class="profile-pair"><label class="field">昵称<input class="input" name="author" maxlength="50" required autocomplete="nickname"></label></div>{{end}}
+{{if not .CSRF}}<div class="profile-pair"><label class="field">名称<input class="input" name="author" maxlength="50" required autocomplete="nickname"></label><label class="field">邮箱（选填，不会公开）<input class="input" name="email" type="email" maxlength="254" autocomplete="email"></label></div>
+<label class="field">联系站点（选填，公开）<input class="input" name="site" type="url" maxlength="200" pattern="https://.+" title="以 https:// 开头的网址" placeholder="https://" autocomplete="url"></label>{{end}}
 <label class="field">留言<span class="composer"><textarea class="textarea" rows="5" name="body" maxlength="3000" required></textarea></span></label></section>
 <footer class="heading"><output aria-live="polite"></output><button class="btn">提交</button></footer></form></section></div>
 {{with .Post.TOC}}<aside><strong>目录</strong>{{template "toc" .}}</aside>

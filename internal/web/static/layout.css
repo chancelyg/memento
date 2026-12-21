@@ -64,6 +64,7 @@ h1[tabindex="-1"]:focus { outline: none; }
   scroll-margin-top: 1.5rem;
 }
 .conversation time { margin-left: .4rem; }
+.conversation .row-actions > a { text-decoration: underline; text-underline-offset: .22em; }
 .conversation > a > small, .paired > a {
   text-decoration: underline;
   text-underline-offset: .25em;

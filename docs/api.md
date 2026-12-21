@@ -76,7 +76,7 @@ GET /api/favorites?type=book&q=Walden
 GET /api/comments?status=pending
 ```
 
-`status` 可为 pending 或 approved，不传则两者都返回；`slug` 只看一篇文章。按 ID 倒序，已丢弃的不列出。每条包含 id、slug、article_title、parent、author、body、status、owner 和 created_at：parent 是所回复留言的 ID，没有则为 null；owner 表示站长所写；文章已不存在时 article_title 为空。受保护文章的留言同样返回。
+`status` 可为 pending 或 approved，不传则两者都返回；`slug` 只看一篇文章。按 ID 倒序，已丢弃的不列出。每条包含 id、slug、article_title、parent、author、site、body、status、owner 和 created_at：parent 是所回复留言的 ID，没有则为 null；site 是访客填写的联系站点，没有则为空；owner 表示站长所写；文章已不存在时 article_title 为空。受保护文章的留言同样返回。访客邮箱只在后台显示，接口不返回。
 
 只想知道有没有新留言时，`GET /api/comments/pending` 返回待审核数 pending 和最新 ID latest_id。
 

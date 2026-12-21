@@ -36,7 +36,8 @@
 - 会话哈希绑定登录名、密码哈希和 TOTP 密钥。修改其中任何一项都会撤销全部会话，并为当前浏览器重新签发；`reset-admin` 撤销全部会话。
 - Cookie 为 HttpOnly、SameSite=Strict；站点地址为 HTTPS 或请求带 `X-Forwarded-Proto: https` 时加 Secure。会话有固定期限，不随访问续期。
 - 登录和登录后的写入要求 Origin 的主机（含端口）与请求的 Host 一致，写入另校验会话绑定的 `X-CSRF-Token`。反向代理必须原样转发 Host。只有收藏 API 开放跨域，不能扩展到会话或日记。
-- `POST /p/{slug}/comments` 同时接受访客和站长。访客的 author、body 分别最多 50 和 3000 字符；parent 只能是同一篇文章中已公开的留言。站长提交需通过会话和 CSRF 校验，署名取自站点资料，不采信表单。密钥只能通过 `POST /api/comments` 以站长身份留言，规则相同。
+- `POST /p/{slug}/comments` 同时接受访客和站长。访客的 author、body 必填，分别最多 50 和 3000 字符；site 选填，只接受 200 字节以内的 `https://` 地址；email 选填，只在后台页面显示，不进入公开页面和 API；website 是诱捕机器人的隐藏字段，填了就拒绝。parent 只能是同一篇文章中已公开的留言。站长提交需通过会话和 CSRF 校验，署名取自站点资料，不采信表单。密钥只能通过 `POST /api/comments` 以站长身份留言，规则相同。
+- [留言限速](../internal/comment/limit.go)只针对访客，按地址计已接收的留言，IPv6 按 /64 计，计数在内存中，重启清零；超出返回 429。待审核满 200 条返回 503，防止换地址灌满数据库。只有连接来自本机时才采信 `X-Real-IP`，反向代理必须覆盖客户端自带的值。大流量攻击由反向代理拦截。
 
 ### 受保护文章
 

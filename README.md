@@ -197,7 +197,9 @@ sudo journalctl -u memento | grep -A1 Administrator
 
 ### 接入 Nginx
 
-将[反代配置](deploy/nginx/memento.conf)放在 Nginx 的 http 上下文。替换域名和证书路径，核对上游地址。保留 Host（含端口）、Origin 和 X-Forwarded-Proto，不缓存或重试写请求。登录时会核对 Origin 与 Host 是否一致。登录、文章解锁和留言都需要限速。
+将[反代配置](deploy/nginx/memento.conf)放在 Nginx 的 http 上下文。替换域名和证书路径，核对上游地址。保留 Host（含端口）、Origin 和 X-Forwarded-Proto，用 X-Real-IP 传递访客地址并覆盖客户端自带的值，不缓存或重试写请求。登录时会核对 Origin 与 Host 是否一致。登录、文章解锁和留言都需要限速。
+
+程序另外按访客地址限制留言，只信任本机反代传来的 X-Real-IP。缺少它时，所有访客共用一份额度。前面还有 CDN 时，先用 Nginx 的 realip 模块还原访客地址。
 
 日志可能包含日记的搜索词。示例关闭了访问日志，外层代理也不要记录完整请求地址、认证头或请求体。
 
@@ -216,6 +218,8 @@ sudo journalctl -u memento | grep -A1 Administrator
 从 2.0.0 或更早的版本升级后，仍然有效的 API 密钥会自动获得审核留言、以站长身份留言、更换图标和首页照片的权限。升级前先删除交给不完全信任的工具的密钥。使用 Nginx 时，按[反代配置](deploy/nginx/memento.conf)更新 `/settings/banner` 和 `/settings/icon` 的请求大小限制，否则超过 64 KB 的图片会被拒绝。
 
 文章头的 `password_hash` 已改为明文 `password`，`hash-password` 命令同时取消。用过旧字段的站点，升级后在内容源里改好字段，再到后台刷新；刷新成功之前网站没有文章。
+
+从表结构版本 3 或更早升级、并使用反代时，按[反代配置](deploy/nginx/memento.conf)加上 `X-Real-IP`，否则所有访客共用一份留言额度。
 
 使用 Git 仓库时，首页「最近写的」按每个文件最后一次提交的时间排序，所以程序会拉取完整历史；旧版本留下的浅克隆缓存在第一次刷新时补齐历史，会比平时慢。
 
