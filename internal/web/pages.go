@@ -230,7 +230,7 @@ func (a *Server) Page(w http.ResponseWriter, r *http.Request) {
 			dest = "/"
 		}
 		if key == "pages" {
-			if idx.BySlug["about"] == nil || idx.BySlug["about"].Password != "" {
+			if idx.BySlug["about"] == nil {
 				continue
 			}
 			dest = "/p/about"
@@ -280,20 +280,21 @@ func (a *Server) Page(w http.ResponseWriter, r *http.Request) {
 		}
 		v.Page = "article"
 		v.Title = p.Title
-		v.Private = p.Password != ""
+		// A protected article's summary is never taken from its body.
+		v.Description = p.Summary
 		v.Locked = !a.Content.Allowed(r, p)
 		if !v.Locked {
 			v.Post = p
 			a.commentPage(&v, r, p.Slug)
-			v.Description = p.Summary
-			if p.Image != "" && !v.Private {
+			// Its images need the password, so they cannot be share cards.
+			if p.Image != "" && !p.Protected() {
 				v.Image = p.Image
 				if !httpx.WebURL(p.Image) {
 					v.Image = a.Auth.Base(r) + p.Image
 				}
 			}
 			for _, other := range idx.Posts {
-				if other != p && other.Password == "" && other.Kind == p.Kind && other.Topic() == p.Topic() {
+				if other != p && other.Kind == p.Kind && other.Topic() == p.Topic() {
 					v.Articles = append(v.Articles, other)
 					if len(v.Articles) == 4 {
 						break
@@ -327,7 +328,7 @@ func (a *Server) Page(w http.ResponseWriter, r *http.Request) {
 		tags := []string{}
 		seen := map[string]bool{}
 		for _, p := range idx.Posts {
-			if p.Password != "" || p.Kind == "pages" && id != "search" {
+			if p.Kind == "pages" && id != "search" {
 				continue
 			}
 			if (id == "posts" || id == "notes" || id == "refs") && id != p.Kind || id == "search" && v.Kind != "" && v.Kind != p.Kind {
@@ -342,6 +343,7 @@ func (a *Server) Page(w http.ResponseWriter, r *http.Request) {
 			if v.Tag != "" && !slices.Contains(p.Categories, v.Tag) {
 				continue
 			}
+			// Protected bodies are searched too: results show titles only.
 			if (id == "search" || id == "refs") && !strings.Contains(strings.ToLower(p.Title+" "+p.Body+" "+p.Summary+" "+strings.Join(p.Categories, " ")), strings.ToLower(v.Query)) {
 				continue
 			}
@@ -444,9 +446,6 @@ func (a *Server) Feed(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "<url><loc>%s/</loc></url>", esc(base))
 	}
 	for _, p := range a.Content.Current().Posts {
-		if p.Password != "" {
-			continue
-		}
 		link := esc(base + p.URL())
 		if rss {
 			if p.Kind == "pages" {

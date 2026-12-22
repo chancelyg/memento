@@ -123,10 +123,10 @@ func (c *client) content() {
 		meta := ""
 		if k == "locked" {
 			kind = "posts"
-			meta = "password: article\n"
+			meta = "password: article\nraw: true\n"
 		}
 		if k == "posts" {
-			meta = "copy_markdown: true\n"
+			meta = "raw: true\n"
 		}
 		dir := filepath.Join(root, kind)
 		httpx.Check(os.MkdirAll(dir, 0700))
@@ -144,17 +144,36 @@ func TestPublic(t *testing.T) {
 			t.Fatal(p)
 		}
 	}
-	c.expect("GET", "/p/locked/source", "", 404)
+	// A protected article is listed like any other; only its body is gated.
+	for _, p := range []string{"/", "/posts", "/archive", "/rss.xml", "/sitemap.xml", "/search?q=文章+locked"} {
+		if !strings.Contains(c.expect("GET", p, "", 200), "/p/locked") {
+			t.Fatal("protected article missing from", p)
+		}
+	}
+	// Its body is searchable, but results show the title only.
+	if !strings.Contains(c.expect("GET", "/posts", "", 200), `<span class="lock" role="img" aria-label="加密文章"`) || !strings.Contains(c.expect("GET", "/search?q=locked-body", "", 200), "/p/locked") {
+		t.Fatal("lock mark, or body not searchable")
+	}
+	c.expect("GET", "/p/locked/raw", "", 404)
 	c.expect("GET", "/p/drafts", "", 404)
-	c.expect("GET", "/p/posts/source", "", 200)
+	c.expect("GET", "/p/notes/raw", "", 404)
+	if raw := c.expect("GET", "/p/posts/raw", "", 200); !strings.HasPrefix(raw, "## 标题") || strings.Contains(raw, "slug:") {
+		t.Fatal("raw source", raw)
+	}
+	if !strings.Contains(c.expect("GET", "/p/posts", "", 200), `href="/p/posts/raw"`) || strings.Contains(c.expect("GET", "/p/notes", "", 200), "/raw") {
+		t.Fatal("raw button")
+	}
 	c.expect("POST", "/p/posts/comments", `{"body":"first","author":"guest"}`, 201)
 	if strings.Contains(c.expect("GET", "/p/posts", "", 200), "first</p>") {
 		t.Fatal("pending visible")
 	}
 	c.login()
 	c.expect("POST", "/private/comments/1", `{"status":"approved"}`, 200)
-	if !strings.Contains(c.expect("GET", "/p/locked", "", 200), "locked-body") {
+	if !strings.Contains(c.expect("GET", "/p/locked", "", 200), "locked-body") || !strings.Contains(c.expect("GET", "/p/locked/raw", "", 200), "locked-body") {
 		t.Fatal("gate")
+	}
+	if admin := c.expect("GET", "/admin", "", 200); !strings.Contains(admin, `aria-controls="panel-help"`) || !strings.Contains(admin, "<h1>写作指南</h1>") || !strings.Contains(admin, "<table>") {
+		t.Fatal("writing guide")
 	}
 	c.expect("DELETE", "/session", "", 204)
 	c.expect("GET", "/session", "", 401)

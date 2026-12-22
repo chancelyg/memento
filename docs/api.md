@@ -13,7 +13,7 @@
 | 收藏 | [创建、修改和删除收藏](#收藏)，更换海报 |
 | 日记 | [查询日记](#日记只读) |
 | 留言 | [查看、审核和回复](#留言) |
-| `POST /api/refresh` | [刷新内容](../README.md#刷新后仍然是旧文章) |
+| `POST /api/refresh` | [刷新内容](writing.md#发布) |
 | `GET` 或 `PUT /api/settings/site` | 读取或部分更新 name、welcome、slogan、contact、icon；contact 为网址或邮箱 |
 | 图标和首页照片 | [上传和删除](#图标和首页照片) |
 

@@ -14,7 +14,7 @@ func TestHomepageAndThreads(t *testing.T) {
 	c := setup(t)
 	c.content()
 	home := c.expect("GET", "/", "", 200)
-	if strings.Contains(home, "/media/home.jpg") || strings.Contains(home, "/p/pages") || strings.Contains(home, "/p/locked") || !strings.Contains(home, "/p/notes") {
+	if strings.Contains(home, "/media/home.jpg") || strings.Contains(home, "/p/pages") || !strings.Contains(home, "/p/locked") || !strings.Contains(home, "/p/notes") {
 		t.Fatal("home selection")
 	}
 	source, err := os.Stat(filepath.Join(c.a.Content.Dir, "content", "posts", "posts.md"))

@@ -159,6 +159,8 @@
 <a class="btn" data-variant="ghost" href="#analytics" aria-controls="panel-analytics">访问统计</a>
 <p>安全</p>
 <a class="btn" data-variant="ghost" href="#login" aria-controls="panel-login">登录</a>
+<p>帮助</p>
+<a class="btn" data-variant="ghost" href="#help" aria-controls="panel-help">写作指南</a>
 </nav>
 <div class="console-panels">
 <section id="panel-review" class="stack settings"><div class="heading"><h2>留言审核</h2><button type="button" id="notify" class="btn" data-variant="outline" hidden>开启通知</button></div>
@@ -263,6 +265,7 @@
 <section class="profile-pair"><label class="field">输入密码后可阅读<select name="permit_days">{{$days := .Runtime.PermitDays}}{{range .Runtime.Permits}}<option value="{{.}}"{{if eq . $days}} selected{{end}}>{{if .}}{{.}} 天{{else}}无限制{{end}}</option>{{end}}</select></label></section>
 <footer><button class="btn">保存</button><output aria-live="polite"></output></footer></form>
 </section>
+<section id="panel-help" hidden class="stack settings"><article class="prose">{{help}}</article></section>
 </div></div></section>{{end}}{{end}}
 {{define "help"}}<button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="说明" popovertarget="help-{{.}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></button><div id="help-{{.}}" popover class="help-text">
 {{- if eq . "source"}}<p>留空时读取数据目录下的 <code>content/</code>。</p><p>Git 仓库支持 <code>https://…</code>、<code>ssh://…</code> 和 <code>git@host:owner/repo.git</code>。私有仓库用 SSH 写法，并生成仓库只读密钥。地址里不能带用户名或令牌。</p>

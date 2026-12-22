@@ -51,7 +51,7 @@ type Article struct {
 	Column     bool     `yaml:"column"`
 	Default    bool     `yaml:"default"`
 	Cover      string   `yaml:"cover"`
-	Copy       bool     `yaml:"copy_markdown"`
+	Raw        bool     `yaml:"raw"`
 	Draft      bool     `yaml:"draft"`
 
 	// Password is the reading password as written in the front matter; empty
@@ -81,6 +81,10 @@ type heading struct {
 }
 
 func (p *Article) URL() string { return "/p/" + p.Slug }
+
+// Protected reports whether reading the article needs its password. Such an
+// article is listed like any other; only its body is gated.
+func (p *Article) Protected() bool { return p.Password != "" }
 
 // Revised is the date the article declares as its last change: update_date
 // when given, otherwise the publication date.
@@ -189,7 +193,8 @@ func (p *Article) render(root string, d *diagrams) error {
 				prose.WriteByte('\n')
 			}
 		case *ast.Paragraph:
-			if p.Summary == "" {
+			// A protected article's body is only for those who unlock it.
+			if p.Summary == "" && p.Password == "" {
 				words := []rune(strings.Join(strings.Fields(string(node.Text(src))), " "))
 				p.Summary = string(words[:min(len(words), 140)])
 			}

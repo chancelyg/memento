@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"embed"
 	"fmt"
@@ -8,6 +9,10 @@ import (
 	"io/fs"
 	"strings"
 
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/extension"
+
+	"github.com/chancelyg/memento/docs"
 	"github.com/chancelyg/memento/internal/favorite"
 	"github.com/chancelyg/memento/internal/httpx"
 )
@@ -35,8 +40,14 @@ func Templates() (*template.Template, error) {
 		return nil, err
 	}
 	version := fmt.Sprintf("%x", sum.Sum(nil)[:8])
+	// The writing guide ships with the program, so it always matches it.
+	var guide bytes.Buffer
+	if err = goldmark.New(goldmark.WithExtensions(extension.GFM)).Convert(docs.Writing, &guide); err != nil {
+		return nil, err
+	}
 	return template.New("site").Funcs(template.FuncMap{
 		"assetVersion": func() string { return version },
+		"help":         func() template.HTML { return template.HTML(guide.String()) },
 		"fieldName": func(key string) string {
 			names := map[string]string{"director": "导演", "writers": "编剧", "cast": "主演", "country": "地区", "language": "语言", "duration": "片长", "imdb": "IMDb", "author": "作者", "isbn": "ISBN", "pages": "页数", "price": "定价", "binding": "装帧", "series": "系列", "developer": "开发商", "publisher": "发行方", "platforms": "平台"}
 			if names[key] != "" {

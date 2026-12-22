@@ -122,7 +122,7 @@ func (a *Server) Router() http.Handler {
 	r.Put("/api/comments/{id}", a.Comments.Moderate)
 	r.Get("/media/home.jpg", a.Settings.Banner)
 	r.Get("/media/icon.png", a.Settings.Icon)
-	r.Get("/p/{slug}/source", a.Content.Source)
+	r.Get("/p/{slug}/raw", a.Content.Raw)
 	// Public reading also answers HEAD, which link checkers and previews send
 	// first. Only handlers that never branch on the method are registered.
 	r.Get("/media/{slug}/*", a.Content.Media)

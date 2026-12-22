@@ -53,8 +53,12 @@ func TestSearchMetadata(t *testing.T) {
 	if ld := schema(t, c.expect("GET", "/", "", 200)); ld["@type"] != "WebSite" || ld["name"] != "Memento" {
 		t.Fatalf("home schema: %v", ld)
 	}
-	// Protected and private pages describe nothing.
-	for _, p := range []string{"/p/locked", "/login", "/search?q=body"} {
+	// A locked article shares its title but no structured description.
+	if page := c.expect("GET", "/p/locked", "", 200); schema(t, page) != nil || !strings.Contains(page, `og:title" content="文章 locked`) || strings.Contains(page, "locked-body") {
+		t.Fatal("locked article metadata")
+	}
+	// Private pages describe nothing.
+	for _, p := range []string{"/login", "/search?q=body"} {
 		if page := c.expect("GET", p, "", 200); schema(t, page) != nil || strings.Contains(page, "og:type") {
 			t.Fatal(p)
 		}
@@ -64,7 +68,7 @@ func TestSearchMetadata(t *testing.T) {
 	}
 
 	sitemap := c.expect("GET", "/sitemap.xml", "", 200)
-	if !strings.Contains(sitemap, "/p/posts</loc><lastmod>2026-06-12</lastmod>") || !regexp.MustCompile(`<url><loc>[^<]+/</loc></url>`).MatchString(sitemap) || strings.Contains(sitemap, "locked") {
+	if !strings.Contains(sitemap, "/p/posts</loc><lastmod>2026-06-12</lastmod>") || !regexp.MustCompile(`<url><loc>[^<]+/</loc></url>`).MatchString(sitemap) || !strings.Contains(sitemap, "/p/locked</loc>") {
 		t.Fatal(sitemap)
 	}
 

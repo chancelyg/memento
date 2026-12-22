@@ -68,9 +68,11 @@ func (a *Service) Unlock(w http.ResponseWriter, r *http.Request) {
 	httpx.Reply(w, 200, true)
 }
 
-func (a *Service) Source(w http.ResponseWriter, r *http.Request) {
+// Raw serves the Markdown body of an article marked raw. The front matter is
+// left out: it may hold the reading password.
+func (a *Service) Raw(w http.ResponseWriter, r *http.Request) {
 	p := a.Current().BySlug[chi.URLParam(r, "slug")]
-	if !a.Allowed(r, p) || !p.Copy {
+	if !a.Allowed(r, p) || !p.Raw {
 		httpx.Fail(w, 404)
 		return
 	}
