@@ -200,6 +200,37 @@ html:has(.viewer[open]) { overflow: hidden; }
   border-radius: .18em;
 }
 
+/* Phrases. The sentence is the picture: the shorter it is, the larger it is
+   set. Dates hang in the margin and everything else stays quiet. */
+.folio { max-width: 52rem; padding-inline-start: 8rem; }
+.folio > a { display: inline-block; margin-top: 4rem; color: var(--muted-foreground); font-size: .875rem; }
+.folio a:hover, .clippings a:hover small { color: var(--foreground); text-decoration: underline; text-underline-offset: .25em; }
+.phrase { position: relative; margin-top: 4rem; }
+.phrase p, .jotter { line-height: 1.85; line-break: strict; }
+.phrase p { font-size: 1.0625rem; white-space: pre-wrap; }
+.phrase .excerpt { -webkit-line-clamp: 6; }
+.phrase > a { position: absolute; inset-inline-start: -8rem; width: 6rem; }
+.phrase > a time { display: block; font-size: .8125rem; line-height: 1.5; }
+.phrase > a time:not(:has(strong)) { line-height: 2.6rem; }
+.phrase > a strong { display: block; color: var(--foreground); font-size: 1.625rem; font-weight: 600; line-height: 2.6rem; letter-spacing: -.02em; }
+.phrase footer { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; min-height: 1.75rem; margin-top: .75rem; color: var(--muted-foreground); font-size: .875rem; }
+.phrase footer > :last-child:not(span) { margin-inline-start: auto; }
+[data-scale="medium"] > div > p, .jotter[data-scale="medium"] { font-size: 1.25rem; line-height: 1.8; }
+[data-scale="large"] > div > p, .jotter[data-scale="large"] { font-size: 1.625rem; font-weight: 500; line-height: 1.6; letter-spacing: -.01em; }
+.folio:not([data-list]) .phrase { margin-top: clamp(1rem, 8vh, 6rem); }
+.jotter { margin-top: 2.5rem; padding-bottom: .9rem; border-bottom: 1px solid var(--border); font-size: 1.0625rem; }
+.jotter:focus-within { border-color: var(--foreground); }
+.jotter > :first-child { display: block; width: 100%; resize: none; outline: none; field-sizing: content; }
+.jotter > .heading { margin-top: 1rem; font-size: .875rem; font-weight: 400; letter-spacing: 0; }
+.jotter:not(:focus-within):has(> :first-child:placeholder-shown) > :not(:first-child) { display: none; }
+.attribution { display: flex; gap: .5rem; margin-top: .6rem; color: var(--muted-foreground); font-size: 1rem; font-weight: 400; letter-spacing: 0; }
+.attribution > :last-child { flex: 1; min-width: 0; outline: none; }
+.attribution:focus-within { color: var(--foreground); }
+.clippings { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 2.5rem; }
+.clippings > a { display: flex; flex-direction: column; gap: 1rem; padding-top: 1rem; border-top: 1px solid var(--foreground); }
+.clippings .excerpt { font-size: 1.125rem; line-height: 1.75; -webkit-line-clamp: 4; }
+.clippings small { margin-top: auto; }
+
 /* Account and site administration */
 .identity { display: grid; min-width: 12rem; padding: .5rem .375rem .375rem; line-height: 1.35; }
 .identity strong { font-weight: 600; }
@@ -245,6 +276,14 @@ html:has(.viewer[open]) { overflow: hidden; }
   .console-nav a { flex: none; width: auto; }
 }
 @media (max-width: 42rem) {
+  .folio { padding-inline-start: 0; }
+  .phrase { margin-top: 3rem; }
+  .phrase > a { position: static; display: block; width: auto; margin-bottom: .5rem; }
+  .phrase > a time:not(:has(strong)) { line-height: 1.5; }
+  .phrase > a strong { display: inline; font-size: 1.25rem; line-height: 1.5; }
+  [data-scale="medium"] > div > p, .jotter[data-scale="medium"] { font-size: 1.125rem; }
+  [data-scale="large"] > div > p, .jotter[data-scale="large"] { font-size: 1.375rem; }
+  .clippings { grid-template-columns: minmax(0,1fr); gap: 1.75rem; }
   .masthead { gap: .5rem; padding-block: 1rem; }
   .tools { gap: 0; }
   .brand { font-size: 1.2rem; }
@@ -294,3 +333,7 @@ html:has(.viewer[open]) { overflow: hidden; }
 .spinner { width: 1em; height: 1em; animation: spin 1s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.5s; } }
 .steps { padding-bottom: 1.25rem; }
+/* With a mouse, editing shows up only on the phrase being pointed at. */
+@media (hover: hover) {
+  .phrase:not(:hover, :focus-within) footer > :last-child:not(span) { opacity: 0; }
+}

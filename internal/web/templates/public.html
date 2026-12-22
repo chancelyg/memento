@@ -1,6 +1,6 @@
 {{define "filters"}}<nav class="action-strip">{{range .}}<a class="btn" data-variant="{{if .Active}}secondary{{else}}outline{{end}}" href="{{.URL}}" {{if .Active}}aria-current="page"{{end}}>{{.Title}}</a>{{end}}</nav>{{end}}
 {{define "byline"}}<div class="row-actions">{{if .Site}}<a href="{{.Site}}" rel="nofollow ugc noopener"><strong>{{.Author}}</strong></a>{{else}}<strong>{{.Author}}</strong>{{end}}{{if .Owner}}<small>作者</small>{{end}}{{if .Parent}}<small>回复</small><strong>{{.ParentName}}</strong>{{end}}<time>{{.Created}}</time></div>{{end}}
-{{define "lock"}}<span class="lock" role="img" aria-label="加密文章" title="加密文章"><svg aria-hidden="true" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>{{end}}
+{{define "lock"}}<span class="lock" role="img" aria-label="{{or . "加密文章"}}" title="{{or . "加密文章"}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>{{end}}
 {{define "entries"}}<ul class="entries">{{range .}}<li><a href="{{.URL}}"><time>{{.Date}}</time><small>{{label .Kind}}</small><span>{{.Title}}{{if .Protected}} {{template "lock"}}{{end}}</span></a></li>{{else}}<li>暂无文章</li>{{end}}</ul>{{end}}
 {{define "posters"}}<div class="posters">{{range .}}<a href="/favorites/{{.id}}">{{if .has_image}}<img loading="lazy" src="{{.image_url}}" alt="">{{else}}<span class="vacant">暂无海报</span>{{end}}<strong>{{.name}}</strong><small>{{label .type}}{{with text .release_date}} · {{.}}{{end}}</small></a>{{end}}</div>{{end}}
 {{define "list"}}
@@ -8,6 +8,8 @@
 <section><h1>{{.Site.Welcome}}</h1>{{with .Site.Slogan}}<p class="intro">{{.}}</p>{{else}}<div class="intro"></div>{{end}}
 {{if .Panorama}}<img src="/media/home.jpg?v={{.BannerVersion}}" class="panorama" alt="" fetchpriority="high">{{end}}
 <div class="heading"><h2>最近写的</h2><a href="/archive">全部文章 →</a></div>{{template "entries" .Articles}}
+{{if .Phrases}}<div class="heading"><h2>最近片语</h2><a href="/phrases">全部片语 →</a></div><div class="clippings">{{range .Phrases}}
+<a href="/phrases/{{.ID}}"><p class="excerpt">{{.Body}}</p><small>{{with .SourceText}}—— {{.}}{{else}}{{.Date}}{{end}}{{if .Private}} {{template "lock" "仅自己可见"}}{{end}}</small></a>{{end}}</div>{{end}}
 {{if .Favorites}}<div class="heading"><h2>最近收藏</h2><a href="/favorites">全部收藏 →</a></div>{{template "posters" .Favorites}}{{end}}
 {{if .Comments}}<div class="heading"><h2>最近留言</h2></div><div class="conversation">{{range .Comments}}
 <a href="/p/{{.Slug}}#c{{.ID}}">{{template "byline" .}}<p class="excerpt">{{.Body}}</p>
@@ -60,3 +62,21 @@
 {{if .rating}}<dt>评分</dt><dd>{{score .rating}} / 10</dd>{{end}}{{if text .release_date}}<dt>发行日期</dt><dd>{{text .release_date}}</dd>{{end}}
 {{range $key,$v:=.extra}}<dt>{{fieldName $key}}</dt><dd>{{display $v}}</dd>{{end}}</dl>
 {{if text .url}}<a href="{{text .url}}" rel="noreferrer">来源 ↗</a>{{end}} <a href="/favorites">返回收藏</a></article></section>{{end}}
+
+{{define "phrase-form"}}<form method="post" class="jotter" data-scale="large">
+<textarea name="body" rows="1" maxlength="5000" required aria-label="正文" placeholder="摘一段话，或写下想法…"></textarea>
+<label class="attribution"><span aria-hidden="true">——</span><input name="source" maxlength="500" aria-label="来源（选填）" placeholder="书名、作者或网址（选填）"></label>
+<footer class="heading"><div class="row-actions"><div><label class="field" data-orientation="horizontal"><input type="checkbox" name="private">仅自己可见</label></div>{{if .}}<button class="btn" type="button" data-size="sm" data-variant="destructive" data-phrase-delete>删除</button>{{end}}</div>
+<div class="row-actions"><output aria-live="polite"></output>{{if .}}<button class="btn" type="reset" data-variant="ghost">取消</button><button class="btn">保存</button>{{else}}<button class="btn">发布</button>{{end}}</div></footer></form>{{end}}
+{{define "phrases"}}<section id="phrases" class="folio" {{if eq .Page "phrases"}}data-list{{else}}aria-label="片语"{{end}}>
+{{if eq .Page "phrases"}}<div class="heading"><h1>片语</h1><form role="search">{{template "query" .Query}}</form></div>
+{{if .Query}}<p class="intro">{{.Total}} 条与「{{.Query}}」有关 · <a href="/phrases">看全部</a></p>
+{{else if .Owner}}<div id="phrase-new">{{template "phrase-form" false}}</div>{{end}}{{end}}
+{{range .Phrases}}<article class="phrase" data-scale="{{.Scale}}">
+<a href="/phrases/{{.ID}}" title="这条片语的链接"><time datetime="{{.Date}}">{{if .Repeat}}{{.Clock}}{{else}}<strong>{{.Day}}</strong> {{.Month}}{{end}}</time></a>
+<div><p>{{.Body}}</p>
+<footer>{{with .SourceParts}}<span>—— {{range .}}{{if .URL}}<a href="{{.URL}}" title="{{.URL}}" rel="noreferrer">{{.Text}} ↗</a>{{else}}{{.Text}}{{end}}{{end}}</span>{{end}}{{if .Private}}<span>{{template "lock" "仅自己可见"}} 仅自己可见</span>{{end}}{{with .Revised}}<span>更新于 <time>{{.}}</time></span>{{end}}
+{{if $.Owner}}<button type="button" class="btn" data-size="sm" data-variant="ghost" data-phrase-edit="{{.ID}}">编辑</button>{{end}}</footer></div></article>{{else}}<p class="intro">{{if .Query}}换个词试试。{{else}}暂无片语{{end}}</p>{{end}}
+{{if eq .Page "phrase"}}<a href="/phrases">全部片语 →</a>{{end}}
+{{if .Owner}}<template id="phrase-edit">{{template "phrase-form" true}}</template>{{end}}
+</section>{{end}}

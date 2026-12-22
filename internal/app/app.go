@@ -13,6 +13,7 @@ import (
 	"github.com/chancelyg/memento/internal/database"
 	"github.com/chancelyg/memento/internal/favorite"
 	"github.com/chancelyg/memento/internal/httpx"
+	"github.com/chancelyg/memento/internal/phrase"
 	"github.com/chancelyg/memento/internal/setting"
 	"github.com/chancelyg/memento/internal/web"
 )
@@ -77,5 +78,6 @@ func assemble(dir string, db *sql.DB) (*web.Server, error) {
 		Settings:  settings,
 		Comments:  &comment.Service{DB: db, Auth: sessions, Content: articles, Settings: settings},
 		Favorites: &favorite.Service{DB: db, Auth: sessions},
+		Phrases:   &phrase.Service{DB: db, Auth: sessions},
 	}, nil
 }

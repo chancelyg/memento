@@ -46,7 +46,7 @@ func (s Site) ContactURL() string {
 	return "mailto:" + url.PathEscape(s.Contact)
 }
 
-const Navigation = "home posts notes refs favorites diary pages"
+const Navigation = "home posts notes refs phrases favorites diary pages"
 
 func ValidNavigation(value string) bool {
 	seen := map[string]bool{}

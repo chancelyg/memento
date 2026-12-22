@@ -1,13 +1,13 @@
 # Memento
 
-自托管的个人网站：用 Markdown 发布博客文章，展示收藏，并在同一站点写只给自己看的日记。单个 Go 可执行文件加一个数据目录（SQLite）运行，前端资源随程序发布。
+自托管的个人网站：用 Markdown 发布博客文章，展示收藏，随手记下片语，并在同一站点写只给自己看的日记。单个 Go 可执行文件加一个数据目录（SQLite）运行，前端资源随程序发布。
 
 ## 文档
 
 | 文档 | 内容 |
 | --- | --- |
 | [README.md](README.md) | 安装、写作发布、部署与备份 |
-| [docs/product.md](docs/product.md) | 产品行为：首页、文章、留言、收藏、日记 |
+| [docs/product.md](docs/product.md) | 产品行为：首页、文章、留言、收藏、片语、日记 |
 | [docs/design.md](docs/design.md) | 产品与设计约束：兼容性、访问身份、数据写入、输入安全、界面约定。改动行为前必读 |
 | [docs/writing.md](docs/writing.md) | 写作指南：内容仓库、文章头、正文、加密文章。编译进程序，在后台「帮助」中展示 |
 | [docs/api.md](docs/api.md) | 外部程序接入的 HTTP API |
@@ -22,7 +22,7 @@
 | `internal/web` | 路由、页面渲染，内嵌模板与静态资源 |
 | `internal/auth`、`internal/config` | 登录会话、API 密钥、运行配置 |
 | `internal/content` | 文章解析、发布、阅读许可、Webhook |
-| `internal/diary`、`internal/favorite`、`internal/comment`、`internal/setting` | 日记、收藏、留言、站点设置 |
+| `internal/diary`、`internal/phrase`、`internal/favorite`、`internal/comment`、`internal/setting` | 日记、片语、收藏、留言、站点设置 |
 | `internal/database` | SQLite 打开与建库脚本 |
 | `deploy` | systemd 与 Nginx 示例 |
 | `scripts` | 外部客户端示例 |

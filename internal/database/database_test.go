@@ -48,7 +48,7 @@ func version1(t *testing.T, dir string, setup string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.Exec("DROP TABLE api_keys; DROP TABLE site_icon; ALTER TABLE comments DROP COLUMN site; ALTER TABLE comments DROP COLUMN email; PRAGMA user_version=1; " + setup); err != nil {
+	if _, err = db.Exec("DROP TABLE api_keys; DROP TABLE site_icon; DROP TABLE phrases; ALTER TABLE comments DROP COLUMN site; ALTER TABLE comments DROP COLUMN email; PRAGMA user_version=1; " + setup); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
@@ -64,7 +64,7 @@ func TestMigrateAPIKeys(t *testing.T) {
 	defer db.Close()
 	var security string
 	var keys int
-	if err = db.QueryRow("SELECT security,(SELECT count(*) FROM api_keys)+(SELECT count(*) FROM site_icon) FROM config").Scan(&security, &keys); err != nil {
+	if err = db.QueryRow("SELECT security,(SELECT count(*) FROM api_keys)+(SELECT count(*) FROM site_icon)+(SELECT count(*) FROM phrases) FROM config").Scan(&security, &keys); err != nil {
 		t.Fatal(err)
 	}
 	if security != `{"Username":"admin"}` || keys != 0 {

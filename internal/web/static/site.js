@@ -89,6 +89,7 @@ async function request(url, method = 'GET', data, headers = {}) {
     if (res.status === 409 && url === '/private/diaries' && method === 'POST') {
       throw Error(data.create_date ? data.create_date + ' 已有日记，请换一个日期。' : '无法继续推算日期，请手动选择日期。');
     }
+    if (payload.error && [400, 409].includes(res.status) && url.startsWith('/private/phrases')) throw Error(payload.error);
     if (res.status === 409 && url === '/private/refresh') throw Error('刷新失败，网站仍是上一版：' + payload.error);
     throw Error(msg[res.status] || payload.error || '请求失败');
   }
@@ -108,7 +109,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') menu(false);
   if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); $('#find').click(); }
 });
-const drafts = ['memento.diary.new', 'memento.diary.edit'];
+const drafts = ['memento.diary.new', 'memento.diary.edit', 'memento.phrase'];
 if ($('#account')) {
   // Opens on hover where there is a pointer, and on click, tap or keyboard everywhere.
   const root = $('#account-menu'), trigger = $('#account'), panel = root.querySelector('[data-popover]');
@@ -152,7 +153,7 @@ let challenge;
 function signedIn(session) {
   if (session.must_change_password) return location.replace('/admin');
   const next = new URLSearchParams(location.search).get('next');
-  location.replace(['diary', 'profile', 'admin'].includes(next) ? '/' + next : '/admin');
+  location.replace(['diary', 'profile', 'admin', 'phrases'].includes(next) ? '/' + next : '/admin');
 }
 submit('#password', async (form, data) => {
   const result = await request('/session', 'POST', data);
@@ -652,4 +653,80 @@ if ($('#tabs')) {
     await request('/private/favorites' + (id ? '/' + id : ''), id ? 'PUT' : 'POST', data);
     reload();
   });
+}
+if ($('#phrases')) {
+  const listed = 'list' in $('#phrases').dataset;
+  const values = form => ({ body: form.elements.body.value, source: form.elements.source.value, private: form.elements.private.checked });
+  // The text is written at the size it will be printed; see phrase.Scale.
+  const scale = form => {
+    const length = Array.from(form.elements.body.value.trim()).length;
+    form.dataset.scale = length <= 40 ? 'large' : length <= 120 ? 'medium' : 'text';
+  };
+  const fill = (form, item) => {
+    form.elements.body.value = item.body;
+    form.elements.source.value = item.source;
+    form.elements.private.checked = item.private;
+    scale(form);
+  };
+  const shortcut = form => form.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit(); }
+  });
+  const leave = () => { reloading = true; location.assign('/phrases'); };
+  // Without scripts long phrases simply show in full.
+  if (listed) for (const text of all('.phrase p')) {
+    text.classList.add('excerpt');
+    if (text.scrollHeight <= text.clientHeight + 1) { text.classList.remove('excerpt'); continue; }
+    const more = button('展开', () => {
+      const folded = text.classList.toggle('excerpt');
+      more.textContent = folded ? '展开' : '收起';
+      more.setAttribute('aria-expanded', String(!folded));
+    }, 'outline');
+    more.dataset.size = 'sm';
+    more.setAttribute('aria-expanded', 'false');
+    text.nextElementSibling.prepend(more);
+  }
+  // What is being written survives an expired session or an unknown result.
+  const form = $('#phrase-new form'), key = drafts[2];
+  if (form) {
+    try { const draft = JSON.parse(localStorage.getItem(key)); if (draft) fill(form, draft); } catch {}
+    form.oninput = () => {
+      scale(form);
+      const draft = values(form);
+      try {
+        if (draft.body || draft.source) localStorage.setItem(key, JSON.stringify(draft));
+        else localStorage.removeItem(key);
+      } catch { form.querySelector('output').textContent = '本地草稿存储失败，请检查浏览器设置。'; }
+    };
+    shortcut(form);
+    handle(form, async () => {
+      form.querySelector('output').textContent = '';
+      await request('/private/phrases', 'POST', values(form));
+      form.reset();
+      try { localStorage.removeItem(key); } catch {}
+      leave();
+    });
+  }
+  for (const el of all('[data-phrase-edit]')) el.onclick = () => act(async () => {
+    const path = '/private/phrases/' + el.dataset.phraseEdit, body = el.closest('.phrase > div');
+    const item = await request(path);
+    const edit = $('#phrase-edit').content.cloneNode(true).querySelector('form');
+    fill(edit, item);
+    edit.oninput = () => scale(edit);
+    edit.onreset = () => { edit.remove(); body.hidden = false; el.focus(); };
+    shortcut(edit);
+    handle(edit, async () => {
+      edit.querySelector('output').textContent = '';
+      await request(path, 'PUT', values(edit));
+      reload();
+    });
+    const remove = edit.querySelector('[data-phrase-delete]');
+    remove.onclick = () => act(async () => {
+      if (!confirm('永久删除这条片语？')) return;
+      await request(path, 'DELETE');
+      if (listed) reload(); else leave();
+    }, remove);
+    body.hidden = true;
+    body.after(edit);
+    edit.elements.body.focus();
+  }, el);
 }

@@ -20,6 +20,7 @@ import (
 	"github.com/chancelyg/memento/internal/content"
 	"github.com/chancelyg/memento/internal/favorite"
 	"github.com/chancelyg/memento/internal/httpx"
+	"github.com/chancelyg/memento/internal/phrase"
 	"github.com/chancelyg/memento/internal/setting"
 )
 
@@ -32,6 +33,7 @@ type Server struct {
 	Settings  *setting.Service
 	Comments  *comment.Service
 	Favorites *favorite.Service
+	Phrases   *phrase.Service
 }
 
 func (a *Server) commentPage(v *view, r *http.Request, slug string) {
@@ -70,7 +72,7 @@ func (a *Server) commentPage(v *view, r *http.Request, slug string) {
 	}
 }
 
-var labels = map[string]string{"posts": "长文", "notes": "短文", "refs": "参考", "pages": "页面", "archive": "归档", "login": "登录", "profile": "账户设置", "diary": "日记", "admin": "后台管理", "search": "搜索", "favorites": "收藏", "home": "首页"}
+var labels = map[string]string{"posts": "长文", "notes": "短文", "refs": "参考", "pages": "页面", "archive": "归档", "login": "登录", "profile": "账户设置", "diary": "日记", "admin": "后台管理", "search": "搜索", "favorites": "收藏", "phrases": "片语", "home": "首页"}
 
 type link struct {
 	Title, URL string
@@ -94,7 +96,8 @@ type view struct {
 	Comments                                                                               []comment.Comment
 	Favorites                                                                              []httpx.Object
 	Favorite                                                                               httpx.Object
-	Locked, Private, Panorama, MustChange, TOTP                                            bool
+	Phrases                                                                                []phrase.Phrase
+	Owner, Locked, Private, Panorama, MustChange, TOTP                                     bool
 	Total, Count                                                                           int
 	Runtime                                                                                runtime
 	Keys                                                                                   []apiKey
@@ -108,7 +111,7 @@ type navItem struct {
 	On         bool
 }
 
-var navLabels = map[string]string{"home": "首页", "posts": "长文", "notes": "短文", "refs": "参考", "favorites": "收藏", "diary": "日记", "pages": "关于"}
+var navLabels = map[string]string{"home": "首页", "posts": "长文", "notes": "短文", "refs": "参考", "phrases": "片语", "favorites": "收藏", "diary": "日记", "pages": "关于"}
 
 // navItems lists the shown entries in order, then the hidden ones.
 func navItems(value string) []navItem {
@@ -216,6 +219,7 @@ func (a *Server) Page(w http.ResponseWriter, r *http.Request) {
 		v.Username = cfg.Username
 		v.MustChange = cfg.MustChangePassword
 		v.TOTP = cfg.TOTP != ""
+		v.Owner = !v.MustChange
 	}
 	nav := v.Site.Navigation
 	if strings.TrimSpace(nav) == "" {
@@ -324,6 +328,26 @@ func (a *Server) Page(w http.ResponseWriter, r *http.Request) {
 		v.Filters = links(r.URL.Query(), "type", []string{"", "movie", "book", "game"}, favorite.Kinds)
 		v.Favorites, v.Total = a.Favorites.List(v.Kind, "", page, 24)
 		v.paginate(r, v.Total, page, 24)
+	case strings.HasPrefix(id, "phrases/"):
+		n, e := strconv.ParseInt(strings.TrimPrefix(id, "phrases/"), 10, 64)
+		if e != nil {
+			httpx.Fail(w, 404)
+			return
+		}
+		p, e := a.Phrases.Get(n, v.Owner)
+		if e == sql.ErrNoRows {
+			httpx.Fail(w, 404)
+			return
+		}
+		httpx.Check(e)
+		v.Page = "phrase"
+		v.Title, v.Description = p.Excerpt(30), p.Excerpt(120)
+		v.Phrases = []phrase.Phrase{p}
+		v.Private = p.Private
+	case id == "phrases":
+		const size = 20
+		v.Phrases, v.Total = a.Phrases.List(v.Owner, v.Query, page, size)
+		v.paginate(r, v.Total, page, size)
 	case id == "home" || id == "posts" || id == "notes" || id == "refs" || id == "search" || id == "archive":
 		tags := []string{}
 		seen := map[string]bool{}
@@ -373,6 +397,7 @@ func (a *Server) Page(w http.ResponseWriter, r *http.Request) {
 		if id == "home" {
 			v.Panorama = v.BannerVersion != ""
 			v.Favorites, _ = a.Favorites.List("", "", 1, 6)
+			v.Phrases, _ = a.Phrases.List(v.Owner, "", 1, 3)
 			v.Comments = a.Comments.List("", false, -1, 0)
 			// Recently written: long and short posts, columns and references,
 			// by when their files last changed.

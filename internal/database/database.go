@@ -43,6 +43,9 @@ UPDATE config SET security=json_remove(security,'$.Keys');`,
 	// 4: visitors may leave a website and a private email address.
 	`ALTER TABLE comments ADD COLUMN site TEXT NOT NULL DEFAULT '';
 ALTER TABLE comments ADD COLUMN email TEXT NOT NULL DEFAULT '';`,
+	// 5: phrases, short excerpts and thoughts.
+	`CREATE TABLE phrases(id INTEGER PRIMARY KEY AUTOINCREMENT, body TEXT NOT NULL, source TEXT NOT NULL, private INTEGER NOT NULL CHECK(private IN (0,1)), created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE INDEX phrase_date ON phrases(created_at DESC,id DESC);`,
 }
 
 // Version is the schema version this program reads and writes.

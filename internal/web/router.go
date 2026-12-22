@@ -89,6 +89,12 @@ func (a *Server) Router() http.Handler {
 		r.Post(prefix+"/favorites", a.Favorites.Handle)
 		r.Put(prefix+"/favorites/{id}", a.Favorites.Handle)
 		r.Delete(prefix+"/favorites/{id}", a.Favorites.Handle)
+		for _, m := range []string{"GET", "POST"} {
+			r.MethodFunc(m, prefix+"/phrases", a.Phrases.Handle)
+		}
+		for _, m := range []string{"GET", "PUT", "DELETE"} {
+			r.MethodFunc(m, prefix+"/phrases/{id}", a.Phrases.Handle)
+		}
 		r.Get(prefix+"/settings/site", a.Settings.Handle)
 		r.Put(prefix+"/settings/site", a.Settings.Handle)
 		r.Post(prefix+"/refresh", a.Content.Reload)

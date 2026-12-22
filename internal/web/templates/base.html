@@ -57,6 +57,7 @@
 {{else if eq .Page "admin"}}{{template "admin" .}}
 {{else if eq .Page "login"}}{{template "login" .}}
 {{else if eq .Page "profile"}}{{template "profile" .}}
+{{else if or (eq .Page "phrases") (eq .Page "phrase")}}{{template "phrases" .}}
 {{else if eq .Page "work"}}{{template "work" .Favorite}}
 {{else}}{{template "list" .}}{{end}}
 {{with .Pages}}<nav class="pager" aria-label="分页"><div class="row-actions">{{template "links" .}}</div></nav>{{end}}

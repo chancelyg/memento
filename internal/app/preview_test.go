@@ -3,6 +3,7 @@ package app
 import (
 	"net/http"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/chancelyg/memento/internal/config"
@@ -23,5 +24,19 @@ func TestPreview(t *testing.T) {
 	httpx.Check(err)
 	_, err = c.a.DB.Exec("INSERT INTO diaries(content,create_date) VALUES('六月的日记','2026-06-12'),('闰日','2024-02-29')")
 	httpx.Check(err)
+	for _, p := range []struct {
+		body, source, created string
+		private               bool
+	}{
+		{"吾生也有涯，而知也无涯。", "《庄子·养生主》", "2026-06-12T13:40:00.000Z", false},
+		{"我步入丛林，因为我希望生活得有意义，希望活得深刻，汲取生命中所有的精华。", "梭罗《瓦尔登湖》 https://www.gutenberg.org/ebooks/205", "2026-06-12T04:05:00.000Z", false},
+		{"把每天最清醒的两个小时留给最难的事，其余的时间怎么安排都不算浪费。", "", "2026-06-09T04:00:00.000Z", true},
+		{"燕子去了，有再来的时候；杨柳枯了，有再青的时候；桃花谢了，有再开的时候。但是，聪明的，你告诉我，我们的日子为什么一去不复返呢？", "朱自清《匆匆》", "2026-05-28T04:00:00.000Z", false},
+		{strings.Repeat("这是一段比较长的摘录，用来检查折叠和换行。", 20) + "\n\n第二段。", "https://example.org/a/very/long/path/that/needs/to/wrap/on/narrow/screens", "2026-05-03T04:00:00.000Z", false},
+		{"慢就是快。", "", "2026-04-18T04:00:00.000Z", false},
+	} {
+		_, err = c.a.DB.Exec("INSERT INTO phrases(body,source,private,created_at,updated_at) VALUES(?,?,?,?,?)", p.body, p.source, p.private, p.created, p.created)
+		httpx.Check(err)
+	}
 	t.Fatal(http.ListenAndServe("127.0.0.1:28467", c.h))
 }
