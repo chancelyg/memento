@@ -208,7 +208,11 @@
 <div class="row-actions"><button class="btn" type="button" data-size="icon" data-variant="ghost" data-move="-1" aria-label="上移{{.Label}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></button><button class="btn" type="button" data-size="icon" data-variant="ghost" data-move="1" aria-label="下移{{.Label}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button></div></div>{{end}}</section>
 <footer><button class="btn">保存</button><output aria-live="polite"></output></footer></form></section>
 <section id="panel-analytics" hidden class="stack settings"><h2>访问统计</h2>
-<form method="post" class="card" data-settings><section class="fieldset"><label class="field">统计地址<input class="input" name="beacon" value="{{.Site.Beacon}}" placeholder="/stats/pixel.gif"></label></section>
+<form method="post" class="card" id="analytics" data-settings><header><h3>统计脚本</h3><div class="card-action">{{template "help" "analytics"}}</div></header>
+<section class="fieldset"><label class="field">统计代码<textarea class="textarea" name="beacon" rows="4" maxlength="2000" spellcheck="false" placeholder='&lt;script src="https://…/script.js" data-website-id="…"&gt;&lt;/script&gt;'>{{.Site.Beacon}}</textarea></label>
+<p id="csp-blocked" role="status" hidden>这是外站脚本，会被内容安全策略拦截。要使用它，请关闭下面的开关，并先了解风险：它能读取和改动公开页面，读取这个浏览器里保存的日记和片语草稿；登录前打开的公开页面如果没有关闭，它还能以你的身份访问后台。</p>
+<label class="field" data-orientation="horizontal"><input type="checkbox" role="switch" name="csp" {{if ne .Site.CSP "off"}}checked{{end}}>内容安全策略（CSP）</label>
+<p id="csp-risk" {{if ne .Site.CSP "off"}}hidden{{end}}>安全风险：已允许公开页面加载统计代码中的外站脚本，并向任意 HTTPS 地址发送数据。它能读取和改动公开页面，读取这个浏览器里保存的日记和片语草稿；登录前打开的公开页面如果没有关闭，它还能以你的身份访问后台。只使用你信任的统计服务。</p></section>
 <footer><button class="btn">保存</button><output aria-live="polite"></output></footer></form></section>
 <section id="panel-publish" hidden class="stack settings"><h2>发布</h2>
 <form method="post" id="refresh" class="card"><header><h3>当前版本</h3></header>
@@ -271,5 +275,6 @@
 {{- if eq . "source"}}<p>留空时读取数据目录下的 <code>content/</code>。</p><p>Git 仓库支持 <code>https://…</code>、<code>ssh://…</code> 和 <code>git@host:owner/repo.git</code>。私有仓库用 SSH 写法，并生成仓库只读密钥。地址里不能带用户名或令牌。</p>
 {{- else if eq . "deploy-key"}}<p>把公钥添加到仓库的部署密钥（GitHub：Settings → Deploy keys），不要勾选写权限。</p><p>只有 SSH 写法的仓库地址会用到它。重新生成后旧公钥失效，需要在仓库里替换。</p>
 {{- else if eq . "webhook"}}<p>在 GitHub 仓库的 Settings → Webhooks 添加：</p><ul><li>Payload URL：本卡片中的地址</li><li>Content type：<code>application/json</code></li><li>Secret：保存仓库或重新生成时显示的密钥</li><li>事件：只选 push</li></ul><p>GitHub 保存后会先发一次 ping，收到后这里显示已连接。</p>
+{{- else if eq . "analytics"}}<p>粘贴统计服务提供的整段 <code>&lt;script&gt;</code> 标签，例如 Umami 的 Tracking code。留空则不统计。</p><p>只支持一个带 <code>src</code> 的标签，不支持内联代码。</p><p>登录后的访问不统计，检查是否生效请用无痕窗口。外站脚本不会加载到加密文章。</p>
 {{- else if eq . "api-key"}}<p>外部程序在请求头 <code>X-API-Key</code> 中带上密钥调用 <code>/api/</code>，例如添加收藏、审核留言或刷新内容。</p><p>每把密钥都能访问全部接口，只在生成时显示一次。给每个工具单独生成一把，方便单独停用。</p>
 {{- end}}</div>{{end}}

@@ -89,6 +89,7 @@ type view struct {
 	CSRF, Username, Title, Page, Canonical, Description, Image, Query, Tag, Kind, Revision string
 	Published, Modified                                                                    string
 	Schema                                                                                 template.JS
+	Tracker                                                                                template.HTML
 	Nav, Tags, Pages, Filters                                                              []link
 	Post                                                                                   *content.Article
 	Articles                                                                               []*content.Article
@@ -210,9 +211,6 @@ func (a *Server) Page(w http.ResponseWriter, r *http.Request) {
 	// External links remain navigable, but only local resources may load on their own.
 	if !setting.Local(v.Site.Icon, a.Config.Get().Origin) {
 		v.Site.Icon = ""
-	}
-	if !setting.Local(v.Site.Beacon, a.Config.Get().Origin) {
-		v.Site.Beacon = ""
 	}
 	if v.CSRF != "" {
 		cfg := a.Config.Get()
@@ -439,6 +437,7 @@ func (a *Server) Page(w http.ResponseWriter, r *http.Request) {
 		v.Canonical += "?page=" + strconv.Itoa(page)
 	}
 	a.seo(&v, r)
+	a.track(&v, w, r)
 	var buf bytes.Buffer
 	httpx.Check(a.Templates.ExecuteTemplate(&buf, "base", &v))
 	if !v.Private && v.CSRF == "" {
@@ -452,6 +451,33 @@ func (a *Server) Page(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Write(buf.Bytes())
+}
+
+// track adds the analytics script to pages a visitor reads, never to private
+// pages or the owner's visits. A script from another site also needs the
+// policy switched off, and stays out of protected articles: it could read the
+// password typed there and the text behind it.
+func (a *Server) track(v *view, w http.ResponseWriter, r *http.Request) {
+	if v.Private || v.CSRF != "" {
+		return
+	}
+	t, err := setting.ParseTracker(v.Site.Beacon, a.Auth.Base(r))
+	if err != nil || t.Src == "" {
+		return
+	}
+	relaxed := v.Site.CSP == "off"
+	scripts := "'self'"
+	if t.Origin != "" {
+		if !relaxed || v.Locked || v.Post != nil && v.Post.Protected() {
+			return
+		}
+		scripts += " " + t.Origin
+	}
+	v.Tracker = t.Tag()
+	if relaxed {
+		// Services often collect on a different host than the script's.
+		w.Header().Set("Content-Security-Policy", policy+"; script-src "+scripts+"; connect-src 'self' https:")
+	}
 }
 
 func (a *Server) Feed(w http.ResponseWriter, r *http.Request) {

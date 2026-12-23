@@ -15,6 +15,9 @@ import (
 	"github.com/chancelyg/memento/internal/media"
 )
 
+// policy is the strict default for every response. Only track relaxes it.
+const policy = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+
 func (a *Server) Router() http.Handler {
 	r := chi.NewRouter()
 	journal := diary.Service{DB: a.DB, Auth: a.Auth}
@@ -34,7 +37,7 @@ func (a *Server) Router() http.Handler {
 			h.Set("X-Content-Type-Options", "nosniff")
 			h.Set("X-Frame-Options", "DENY")
 			h.Set("Referrer-Policy", "no-referrer")
-			h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+			h.Set("Content-Security-Policy", policy)
 			if r.URL.Path == "/api/favorites" || strings.HasPrefix(r.URL.Path, "/api/favorites/") {
 				h.Set("Access-Control-Allow-Origin", "*")
 				if r.Method == "OPTIONS" {

@@ -82,7 +82,7 @@ func TestReadingAndOffline(t *testing.T) {
 			t.Fatal("style not applied")
 		}
 	}
-	for _, bad := range []string{`{"code_style":"bogus"}`, `{"icon":"https://remote.example/i"}`, `{"beacon":"https://remote.example/t"}`} {
+	for _, bad := range []string{`{"code_style":"bogus"}`, `{"icon":"https://remote.example/i"}`, `{"csp":"maybe"}`} {
 		c.expect("PUT", "/private/settings/site", bad, 400)
 	}
 }

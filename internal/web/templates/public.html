@@ -41,7 +41,7 @@
 {{.HTML}}
 {{end}}</article>
 {{with .Articles}}<nav class="related"><h2>相关文章</h2>{{range .}}<a href="{{.URL}}">{{.Title}}</a>{{end}}</nav>{{end}}
-<section id="comments" class="comments"><h2>评论</h2>
+<section id="comments" class="comments"><h2>留言</h2>
 <div class="conversation">{{range .Comments}}<article id="c{{.ID}}">{{template "byline" .}}
 {{if .ParentURL}}<a class="quotation" href="{{.ParentURL}}" aria-label="查看 {{.ParentName}} 的原留言"><span class="excerpt">{{.ParentText}}</span></a>{{end}}
 <p>{{.Body}}</p><button type="button" class="btn" data-variant="outline" data-size="sm" data-reply="{{.ID}}" data-author="{{.Author}}">回复</button></article>{{end}}</div>

@@ -25,16 +25,20 @@ type Site struct {
 	CodeStyle  string `json:"code_style"`
 	Name       string `json:"name"`
 	Navigation string `json:"navigation"`
-	Beacon     string `json:"beacon"`
-	Welcome    string `json:"welcome"`
-	Slogan     string `json:"slogan"`
-	Contact    string `json:"contact"`
-	Icon       string `json:"icon"`
-	Nickname   string `json:"nickname"`
-	Email      string `json:"email"`
-	City       string `json:"city"`
-	Homepage   string `json:"homepage"`
-	Bio        string `json:"bio"`
+	// Beacon is the analytics script as entered: a <script> tag or an address.
+	Beacon string `json:"beacon"`
+	// CSP is "off" when the owner allows an analytics script from another
+	// site. Anything else, including a missing value, keeps the strict policy.
+	CSP      string `json:"csp"`
+	Welcome  string `json:"welcome"`
+	Slogan   string `json:"slogan"`
+	Contact  string `json:"contact"`
+	Icon     string `json:"icon"`
+	Nickname string `json:"nickname"`
+	Email    string `json:"email"`
+	City     string `json:"city"`
+	Homepage string `json:"homepage"`
+	Bio      string `json:"bio"`
 }
 
 // ContactURL is the link behind the stored contact, which is either a web
@@ -103,6 +107,7 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 			fields["code_style"] = &s.CodeStyle
 			fields["navigation"] = &s.Navigation
 			fields["beacon"] = &s.Beacon
+			fields["csp"] = &s.CSP
 			fields["email"] = &s.Email
 			fields["nickname"] = &s.Nickname
 			fields["city"] = &s.City
@@ -111,7 +116,11 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 		}
 		for k, v := range patch {
 			v = strings.TrimSpace(v)
-			if fields[k] == nil || len([]rune(v)) > 500 || ((k == "name" || k == "nickname") && (v == "" || len([]rune(v)) > 30)) || (k == "homepage" && v != "" && !httpx.WebURL(v)) {
+			limit := 500
+			if k == "beacon" {
+				limit = 2000
+			}
+			if fields[k] == nil || len([]rune(v)) > limit || ((k == "name" || k == "nickname") && (v == "" || len([]rune(v)) > 30)) || (k == "homepage" && v != "" && !httpx.WebURL(v)) {
 				httpx.Fail(w, 400)
 				return
 			}
@@ -119,15 +128,28 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 				httpx.Reply(w, 400, "联系方式应为邮箱，或以 http(s):// 开头的网址")
 				return
 			}
-			if (k == "icon" || k == "beacon") && v != "" && !Local(v, a.Auth.Config.Get().Origin) {
+			if k == "icon" && v != "" && !Local(v, a.Auth.Config.Get().Origin) {
 				httpx.Fail(w, 400)
 				return
 			}
-			if k == "code_style" && v != "ink" && v != "color" && v != "night" || k == "navigation" && !ValidNavigation(v) {
+			if k == "code_style" && v != "ink" && v != "color" && v != "night" || k == "navigation" && !ValidNavigation(v) || k == "csp" && v != "on" && v != "off" {
 				httpx.Fail(w, 400)
 				return
 			}
 			*fields[k] = v
+		}
+		_, script := patch["beacon"]
+		_, policy := patch["csp"]
+		if script || policy {
+			t, err := ParseTracker(s.Beacon, a.Auth.Base(r))
+			if err != nil {
+				httpx.Reply(w, 400, err.Error())
+				return
+			}
+			if s.CSP != "off" && t.Origin != "" {
+				httpx.Reply(w, 400, "这是外站脚本，需要先关闭内容安全策略（CSP）")
+				return
+			}
 		}
 		_, e = tx.Exec("UPDATE config SET site=?", httpx.Marshal(s))
 		httpx.Check(e)

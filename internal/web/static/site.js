@@ -494,10 +494,26 @@ for (const radio of all('input[name="code_style"]')) radio.onchange = () => {
   document.body.dataset.code = radio.value;
 };
 submit('[data-settings]', async (form, data) => {
+  // An unchecked switch is absent from the form data.
+  if (form.elements.csp) data.csp = form.elements.csp.checked ? 'on' : 'off';
   await request('/private/settings/site', 'PUT', data);
   if ('nickname' in data || 'name' in data) reload();
   else saved(form);
 });
+// Analytics: say at once when the policy would block the script. The server
+// checks again on saving.
+if ($('#analytics')) {
+  const { beacon, csp } = $('#analytics').elements;
+  const check = () => {
+    let src = beacon.value.trim(), external = false;
+    if (src.startsWith('<')) src = new DOMParser().parseFromString(src, 'text/html').querySelector('script')?.getAttribute('src') || '';
+    try { external = src !== '' && new URL(src, location.origin).origin !== location.origin; } catch {}
+    $('#csp-blocked').hidden = !external || !csp.checked;
+    $('#csp-risk').hidden = csp.checked;
+  };
+  beacon.oninput = csp.onchange = check;
+  check();
+}
 submit('#icon', async (_, data) => {
   if (!data.picture?.size || data.picture.size > 10 * 1024 * 1024) throw Error('请选择不超过 10 MiB 的图片。');
   await request('/private/settings/icon', 'PUT', data.picture);
@@ -572,7 +588,7 @@ if ($('#tabs')) {
       $('#pending').textContent = data.pending || '';
       $('#pending').hidden = !data.pending;
       if (seen !== undefined && data.latest_id > seen && enabled && 'Notification' in window && Notification.permission === 'granted') {
-        const message = new Notification('有新评论待审核', { tag: 'memento-review' });
+        const message = new Notification('有新留言待审核', { tag: 'memento-review' });
         message.onclick = () => { window.focus(); location.hash = 'review'; reload(); };
       }
       seen = data.latest_id;

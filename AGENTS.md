@@ -7,7 +7,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [README.md](README.md) | 安装、写作发布、部署与备份 |
-| [docs/product.md](docs/product.md) | 产品行为：首页、文章、留言、收藏、片语、日记 |
+| [docs/product.md](docs/product.md) | 产品行为：首页、文章、留言、收藏、片语、日记、后台 |
 | [docs/design.md](docs/design.md) | 产品与设计约束：兼容性、访问身份、数据写入、输入安全、界面约定。改动行为前必读 |
 | [docs/writing.md](docs/writing.md) | 写作指南：内容仓库、文章头、正文、加密文章。编译进程序，在后台「帮助」中展示 |
 | [docs/api.md](docs/api.md) | 外部程序接入的 HTTP API |
