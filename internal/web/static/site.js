@@ -673,10 +673,13 @@ if ($('#tabs')) {
 if ($('#phrases')) {
   const listed = 'list' in $('#phrases').dataset;
   const values = form => ({ body: form.elements.body.value, source: form.elements.source.value, private: form.elements.private.checked });
-  // The text is written at the size it will be printed; see phrase.Scale.
+  // The text is written at about the size it will be printed. The server, which
+  // parses the Markdown, has the final say; see render in the phrase package.
   const scale = form => {
-    const length = Array.from(form.elements.body.value.trim()).length;
-    form.dataset.scale = length <= 40 ? 'large' : length <= 120 ? 'medium' : 'text';
+    const body = form.elements.body.value.trim();
+    const structured = /^ {0,3}(#{1,6}\s|>|[-+*]\s|\d{1,9}[.)]\s|```|~~~|\|)/m.test(body);
+    const length = Array.from(body.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|~~|`/g, '')).length;
+    form.dataset.scale = structured ? 'text' : length <= 40 ? 'large' : length <= 120 ? 'medium' : 'text';
   };
   const fill = (form, item) => {
     form.elements.body.value = item.body;
@@ -689,7 +692,7 @@ if ($('#phrases')) {
   });
   const leave = () => { reloading = true; location.assign('/phrases'); };
   // Without scripts long phrases simply show in full.
-  if (listed) for (const text of all('.phrase p')) {
+  if (listed) for (const text of all('.phrase .prose')) {
     text.classList.add('excerpt');
     if (text.scrollHeight <= text.clientHeight + 1) { text.classList.remove('excerpt'); continue; }
     const more = button('展开', () => {
@@ -699,7 +702,9 @@ if ($('#phrases')) {
     }, 'outline');
     more.dataset.size = 'sm';
     more.setAttribute('aria-expanded', 'false');
-    text.nextElementSibling.prepend(more);
+    const footer = text.nextElementSibling || document.createElement('footer');
+    footer.prepend(more);
+    text.after(footer);
   }
   // What is being written survives an expired session or an unknown result.
   const form = $('#phrase-new form'), key = drafts[2];

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"html/template"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -45,27 +46,19 @@ type Phrase struct {
 	// it in a list has the same date.
 	Clock  string `json:"-"`
 	Repeat bool   `json:"-"`
+	// The body as readers see it; see render.
+	HTML  template.HTML `json:"-"`
+	Text  string        `json:"-"`
+	Scale string        `json:"-"`
 }
 
 // Day and Month split the date: the day stands out in the margin.
 func (p Phrase) Day() string   { return p.Date[8:] }
 func (p Phrase) Month() string { return p.Date[:7] }
 
-// Scale sets the type size: the shorter a phrase, the larger it is printed.
-// The page script applies the same limits while one is being written.
-func (p Phrase) Scale() string {
-	switch n := utf8.RuneCountInString(p.Body); {
-	case n <= 40:
-		return "large"
-	case n <= 120:
-		return "medium"
-	}
-	return "text"
-}
-
-// Excerpt is the start of the body on one line.
+// Excerpt is the start of the text on one line.
 func (p Phrase) Excerpt(size int) string {
-	text := []rune(strings.Join(strings.Fields(p.Body), " "))
+	text := []rune(strings.Join(strings.Fields(p.Text), " "))
 	if len(text) > size {
 		return string(text[:size]) + "…"
 	}
@@ -120,6 +113,7 @@ func (a *Service) scan(row database.Scanner) (p Phrase, e error) {
 	if revised := a.local(p.Updated).Format(time.DateOnly); revised != p.Date {
 		p.Revised = revised
 	}
+	p.render()
 	return
 }
 

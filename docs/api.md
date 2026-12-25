@@ -84,7 +84,7 @@ GET /api/favorites?type=book&q=Walden
 }
 ```
 
-只有 `body` 必填，纯文本，最多 5000 字。`source` 最多 500 字，其中的网址显示为链接。`private` 为 true 时仅自己可见，默认公开。`created_at` 用于导入旧内容，须带时区，默认取当前时间，之后不能修改。成功返回 201 和新条目，包含 id、body、source、private、created_at 和 updated_at，时间为 UTC。
+只有 `body` 必填，Markdown，最多 5000 字，接口返回原文。`source` 最多 500 字，其中的网址显示为链接。`private` 为 true 时仅自己可见，默认公开。`created_at` 用于导入旧内容，须带时区，默认取当前时间，之后不能修改。成功返回 201 和新条目，包含 id、body、source、private、created_at 和 updated_at，时间为 UTC。
 
 正文与已有片语完全相同时返回 409，`data` 是已有的那一条，所以重复提交不会产生两条。
 

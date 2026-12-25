@@ -9,7 +9,7 @@
 {{if .Panorama}}<img src="/media/home.jpg?v={{.BannerVersion}}" class="panorama" alt="" fetchpriority="high">{{end}}
 <div class="heading"><h2>最近写的</h2><a href="/archive">全部文章 →</a></div>{{template "entries" .Articles}}
 {{if .Phrases}}<div class="heading"><h2>最近片语</h2><a href="/phrases">全部片语 →</a></div><div class="clippings">{{range .Phrases}}
-<a href="/phrases/{{.ID}}"><p class="excerpt">{{.Body}}</p><small>{{with .SourceText}}—— {{.}}{{else}}{{.Date}}{{end}}{{if .Private}} {{template "lock" "仅自己可见"}}{{end}}</small></a>{{end}}</div>{{end}}
+<a href="/phrases/{{.ID}}"><p class="excerpt">{{.Text}}</p><small>{{with .SourceText}}—— {{.}}{{else}}{{.Date}}{{end}}{{if .Private}} {{template "lock" "仅自己可见"}}{{end}}</small></a>{{end}}</div>{{end}}
 {{if .Favorites}}<div class="heading"><h2>最近收藏</h2><a href="/favorites">全部收藏 →</a></div>{{template "posters" .Favorites}}{{end}}
 {{if .Comments}}<div class="heading"><h2>最近留言</h2></div><div class="conversation">{{range .Comments}}
 <a href="/p/{{.Slug}}#c{{.ID}}">{{template "byline" .}}<p class="excerpt">{{.Body}}</p>
@@ -74,9 +74,9 @@
 {{else if .Owner}}<div id="phrase-new">{{template "phrase-form" false}}</div>{{end}}{{end}}
 {{range .Phrases}}<article class="phrase" data-scale="{{.Scale}}">
 <a href="/phrases/{{.ID}}" title="这条片语的链接"><time datetime="{{.Date}}">{{if .Repeat}}{{.Clock}}{{else}}<strong>{{.Day}}</strong> {{.Month}}{{end}}</time></a>
-<div><p>{{.Body}}</p>
-<footer>{{with .SourceParts}}<span>—— {{range .}}{{if .URL}}<a href="{{.URL}}" title="{{.URL}}" rel="noreferrer">{{.Text}} ↗</a>{{else}}{{.Text}}{{end}}{{end}}</span>{{end}}{{if .Private}}<span>{{template "lock" "仅自己可见"}} 仅自己可见</span>{{end}}{{with .Revised}}<span>更新于 <time>{{.}}</time></span>{{end}}
-{{if $.Owner}}<button type="button" class="btn" data-size="sm" data-variant="ghost" data-phrase-edit="{{.ID}}">编辑</button>{{end}}</footer></div></article>{{else}}<p class="intro">{{if .Query}}换个词试试。{{else}}暂无片语{{end}}</p>{{end}}
+<div><div class="prose">{{.HTML}}</div>
+{{if or .Source .Private .Revised $.Owner}}<footer>{{with .SourceParts}}<span>—— {{range .}}{{if .URL}}<a href="{{.URL}}" title="{{.URL}}" rel="noreferrer">{{.Text}} ↗</a>{{else}}{{.Text}}{{end}}{{end}}</span>{{end}}{{if .Private}}<span>{{template "lock" "仅自己可见"}} 仅自己可见</span>{{end}}{{with .Revised}}<span>更新于 <time>{{.}}</time></span>{{end}}
+{{if $.Owner}}<button type="button" class="btn" data-size="sm" data-variant="ghost" data-phrase-edit="{{.ID}}">编辑</button>{{end}}</footer>{{end}}</div></article>{{else}}<p class="intro">{{if .Query}}换个词试试。{{else}}暂无片语{{end}}</p>{{end}}
 {{if eq .Page "phrase"}}<a href="/phrases">全部片语 →</a>{{end}}
 {{if .Owner}}<template id="phrase-edit">{{template "phrase-form" true}}</template>{{end}}
 </section>{{end}}

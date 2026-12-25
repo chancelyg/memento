@@ -116,3 +116,24 @@ func TestPhrasePages(t *testing.T) {
 		t.Fatal("owner pages")
 	}
 }
+
+func TestPhraseMarkdown(t *testing.T) {
+	c := setup(t)
+	body := "**先问 Why**\n\n- 甲\n- 乙\n\n<script>x</script>"
+	w := c.send("POST", "/api/phrases", httpx.Marshal(httpx.Object{"body": body}), "memento_site", "")
+	// The API keeps the Markdown; only pages show it rendered.
+	if w.Code != 201 || field(w.Body.String(), "body") != body {
+		t.Fatal(w.Code, w.Body)
+	}
+	page := c.expect("GET", "/phrases/1", "", 200)
+	if !strings.Contains(page, "<strong>先问 Why</strong>") || !strings.Contains(page, "<li>甲</li>") || !strings.Contains(page, `data-scale="text"`) || !strings.Contains(page, "<title>先问 Why 甲 乙") || strings.Contains(page, "<script>x") {
+		t.Fatal(page)
+	}
+	// Nothing to say under a phrase, nothing printed.
+	if strings.Contains(page, "<footer>") {
+		t.Fatal("empty footer")
+	}
+	if home := c.expect("GET", "/", "", 200); !strings.Contains(home, `<p class="excerpt">先问 Why`) || strings.Contains(home, "**先问") {
+		t.Fatal("home")
+	}
+}

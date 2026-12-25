@@ -33,7 +33,8 @@ func TestPreview(t *testing.T) {
 		{"把每天最清醒的两个小时留给最难的事，其余的时间怎么安排都不算浪费。", "", "2026-06-09T04:00:00.000Z", true},
 		{"燕子去了，有再来的时候；杨柳枯了，有再青的时候；桃花谢了，有再开的时候。但是，聪明的，你告诉我，我们的日子为什么一去不复返呢？", "朱自清《匆匆》", "2026-05-28T04:00:00.000Z", false},
 		{strings.Repeat("这是一段比较长的摘录，用来检查折叠和换行。", 20) + "\n\n第二段。", "https://example.org/a/very/long/path/that/needs/to/wrap/on/narrow/screens", "2026-05-03T04:00:00.000Z", false},
-		{"慢就是快。", "", "2026-04-18T04:00:00.000Z", false},
+		{"**先问 Why，再看 What 和 How。**\n\n- **Why → What**：先明确结果。\n- **Why → How**：先确定路径。\n\n> 先理解问题，再接受方案。\n\n```sh\necho 慢就是快\n```\n\n| 问题 | 次序 |\n| --- | --- |\n| 决策 | 先 What |", "", "2026-04-18T06:20:00.000Z", false},
+		{"慢就是**快**，见 [说明](https://example.org)。", "", "2026-04-18T04:00:00.000Z", false},
 	} {
 		_, err = c.a.DB.Exec("INSERT INTO phrases(body,source,private,created_at,updated_at) VALUES(?,?,?,?,?)", p.body, p.source, p.private, p.created, p.created)
 		httpx.Check(err)
