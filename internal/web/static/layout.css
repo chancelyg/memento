@@ -236,9 +236,10 @@ html:has(.viewer[open]) { overflow: hidden; }
 .clippings small { margin-top: auto; }
 
 /* Account and site administration */
-.identity { display: grid; min-width: 12rem; padding: .5rem .375rem .375rem; line-height: 1.35; }
-.identity strong { font-weight: 600; }
-.identity small { color: var(--muted-foreground); font-size: .8rem; }
+.greeting { max-width: 10rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.overview { max-height: calc(100dvh - 7rem); overscroll-behavior: contain; }
+.directory { display: grid; grid-template-columns: repeat(2,minmax(9rem,1fr)); gap: .25rem .5rem; }
+.directory a > span { margin-left: auto; }
 .account:not([hidden]), .settings:not([hidden]) { gap: 1.25rem; }
 .account h3, .settings h3 { font-weight: 600; }
 .account > h2 { margin-top: 1rem; font-size: .875rem; font-weight: 500; color: var(--muted-foreground); }
@@ -290,6 +291,8 @@ html:has(.viewer[open]) { overflow: hidden; }
   .clippings { grid-template-columns: minmax(0,1fr); gap: 1.75rem; }
   .masthead { gap: .5rem; padding-block: 1rem; }
   .tools { gap: 0; }
+  .greeting { max-width: 5.5rem; }
+  .directory { grid-template-columns: minmax(9rem,1fr); }
   .brand { font-size: 1.2rem; }
   .panorama { aspect-ratio: 2.2 / 1; }
   .query-bar:has(> :nth-child(3):last-child) { grid-template-columns: minmax(0,1fr) auto; }

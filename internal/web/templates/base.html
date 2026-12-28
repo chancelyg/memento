@@ -1,3 +1,4 @@
+{{define "pending"}}<span class="badge" data-pending{{if not .Pending}} hidden{{end}}>{{with .Pending}}{{.}}{{end}}</span>{{end}}
 {{define "links"}}{{range .}}<a href="{{.URL}}" class="btn" data-variant="{{if .Active}}secondary{{else}}ghost{{end}}" {{if .Active}}aria-current="page"{{end}}>{{.Title}}</a>{{end}}{{end}}
 {{define "base"}}<!doctype html>
 <html lang="zh-CN" class="scrollbar">
@@ -36,15 +37,18 @@
     <button id="theme" class="btn" data-variant="ghost" data-size="icon" aria-label="切换深浅色" title="切换深浅色"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg></button>
     {{if not .CSRF}}<a href="/login" id="signin" class="btn" data-size="sm" data-variant="outline">登录</a>
     {{else}}<div class="dropdown-menu" id="account-menu">
-      <button type="button" id="account" class="btn" data-variant="outline" aria-haspopup="menu" aria-controls="account-items" aria-expanded="false">账户</button>
-      <div data-popover data-align="end" aria-hidden="true">
+      <button type="button" id="account" class="btn" data-variant="outline" aria-haspopup="menu" aria-controls="account-items" aria-expanded="false"><span class="greeting">hi {{.Username}}</span>{{template "pending" .}}</button>
+      <div data-popover data-align="end" class="overview scrollbar-thin" aria-hidden="true">
         <div role="menu" id="account-items" aria-labelledby="account">
-          <div class="identity"><strong>{{.Site.Nickname}}</strong>{{if ne .Site.Nickname .Username}}<small>{{.Username}}</small>{{end}}</div>
+          {{if .MustChange}}<a role="menuitem" href="/admin">设置新密码</a>
+          {{else}}<a role="menuitem" href="/diary">日记</a>
+          <a role="menuitem" href="/profile">账户设置</a>
           <hr role="separator">
-          <a role="menuitem" href="/profile"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>账户设置</a>
-          <a role="menuitem" href="/admin"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>后台管理</a>
-          <hr role="separator">
-          <button type="button" role="menuitem" id="logout"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H3"/></svg>退出登录</button>
+          <div class="directory">{{range adminGroups}}<div role="group" aria-label="{{.Title}}"><span data-group-label aria-hidden="true">{{.Title}}</span>
+            {{range .Panels}}<a role="menuitem" href="/admin#{{.ID}}">{{.Title}}{{if eq .ID "review"}}{{template "pending" $}}{{end}}</a>
+            {{end}}</div>{{end}}</div>
+          {{end}}<hr role="separator">
+          <button type="button" role="menuitem" id="logout">退出登录</button>
         </div>
       </div>
     </div>{{end}}

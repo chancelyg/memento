@@ -99,11 +99,30 @@ type view struct {
 	Favorite                                                                               httpx.Object
 	Phrases                                                                                []phrase.Phrase
 	Owner, Locked, Private, Panorama, MustChange, TOTP                                     bool
-	Total, Count                                                                           int
+	Total, Count, Pending                                                                  int
 	Runtime                                                                                runtime
 	Keys                                                                                   []apiKey
 	Lifetimes                                                                              []int
 	NavItems                                                                               []navItem
+}
+
+// adminGroup is one group of administration panels. The account menu and the
+// administration page list the same groups.
+type adminGroup struct {
+	Title  string
+	Panels []adminPanel
+}
+
+// adminPanel is shown at /admin#ID, in the element panel-ID.
+type adminPanel struct{ ID, Title string }
+
+var adminGroups = []adminGroup{
+	{"日常", []adminPanel{{"review", "留言审核"}, {"favorites", "收藏"}}},
+	{"网站", []adminPanel{{"site", "基本信息"}, {"appearance", "外观"}, {"navigation", "导航"}}},
+	{"内容", []adminPanel{{"publish", "发布"}}},
+	{"集成", []adminPanel{{"keys", "API 密钥"}, {"analytics", "访问统计"}}},
+	{"安全", []adminPanel{{"login", "登录"}}},
+	{"帮助", []adminPanel{{"help", "写作指南"}}},
 }
 
 // navItem is one row of the navigation editor.
@@ -112,7 +131,7 @@ type navItem struct {
 	On         bool
 }
 
-var navLabels = map[string]string{"home": "首页", "posts": "长文", "notes": "短文", "refs": "参考", "phrases": "片语", "favorites": "收藏", "diary": "日记", "pages": "关于"}
+var navLabels = map[string]string{"home": "首页", "posts": "长文", "notes": "短文", "refs": "参考", "phrases": "片语", "favorites": "收藏", "pages": "关于"}
 
 // navItems lists the shown entries in order, then the hidden ones.
 func navItems(value string) []navItem {
@@ -122,6 +141,9 @@ func navItems(value string) []navItem {
 	var out []navItem
 	shown := map[string]bool{}
 	for _, key := range strings.Fields(value) {
+		if key == "diary" {
+			continue
+		}
 		out = append(out, navItem{key, navLabels[key], true})
 		shown[key] = true
 	}
@@ -218,13 +240,16 @@ func (a *Server) Page(w http.ResponseWriter, r *http.Request) {
 		v.MustChange = cfg.MustChangePassword
 		v.TOTP = cfg.TOTP != ""
 		v.Owner = !v.MustChange
+		if v.Owner {
+			v.Pending, _ = a.Comments.Waiting()
+		}
 	}
 	nav := v.Site.Navigation
 	if strings.TrimSpace(nav) == "" {
 		nav = setting.Navigation
 	}
 	for _, key := range strings.Fields(nav) {
-		if key == "diary" && v.CSRF == "" {
+		if key == "diary" {
 			continue
 		}
 		dest, title := "/"+key, labels[key]

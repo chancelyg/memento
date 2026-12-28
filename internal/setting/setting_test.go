@@ -19,12 +19,12 @@ func TestContactURL(t *testing.T) {
 }
 
 func TestNavigation(t *testing.T) {
-	for _, s := range []string{"home home diary", "unknown diary", "posts notes", "home diary <script>"} {
+	for _, s := range []string{"home home", "unknown", "home diary", "home <script>"} {
 		if ValidNavigation(s) {
 			t.Error(s)
 		}
 	}
-	if !ValidNavigation(Navigation) || !ValidNavigation("") {
+	if !ValidNavigation(Navigation) || !ValidNavigation("") || !ValidNavigation("posts notes") {
 		t.Error("default navigation")
 	}
 }

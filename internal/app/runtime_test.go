@@ -62,6 +62,9 @@ func TestFirstRunRequiresPasswordChange(t *testing.T) {
 	if page := c.expect("GET", "/admin", "", 200); !strings.Contains(page, `id="account-password"`) || strings.Contains(page, `id="tabs"`) {
 		t.Fatal("must-change page shows more than the password")
 	}
+	if page := c.expect("GET", "/", "", 200); !strings.Contains(page, "设置新密码") || strings.Contains(page, `href="/diary"`) || strings.Contains(page, "/admin#") {
+		t.Fatal("must-change menu")
+	}
 	change := func(current, next string) *httptest.ResponseRecorder {
 		return c.send("PUT", "/private/account/password", httpx.Marshal(httpx.Object{"current": current, "password": next}), "", "")
 	}
@@ -415,7 +418,7 @@ func TestSettingsCards(t *testing.T) {
 		t.Fatalf("%+v", cfg)
 	}
 	admin := c.expect("GET", "/admin", "", 200)
-	for _, want := range []string{`id="panel-review"`, `id="panel-navigation"`, "https://blog.example/hooks/github", `data-key="diary"`, "访问统计", `id="deploy-key"`, `<option value="15" selected>15 天</option>`} {
+	for _, want := range []string{`id="panel-review"`, `id="panel-navigation"`, "https://blog.example/hooks/github", "访问统计", `id="deploy-key"`, `<option value="15" selected>15 天</option>`} {
 		if !strings.Contains(admin, want) {
 			t.Fatal("admin lacks", want)
 		}

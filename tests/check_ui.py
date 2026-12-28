@@ -13,7 +13,7 @@ LAYOUT = set(
     "journal row-actions profile-pair action-strip footer pager related stream "
     "reference-list facts timeline modes interval months query-bar snippet keyword literal "
     "viewer dateline composer lock folio phrase jotter attribution clippings "
-    "account settings console console-body console-nav console-panels enrol glyph nav-editor identity admin-list inline-action help-text connected spinner steps".split()
+    "account settings console console-body console-nav console-panels enrol glyph nav-editor greeting overview directory admin-list inline-action help-text connected spinner steps".split()
 )
 CLASSES = COMPONENTS | LAYOUT | {"scrollbar", "scrollbar-thin"}
 BASECOAT = "vendor/basecoat-1.4.6/basecoat-nova.cdn.min.css"

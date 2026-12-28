@@ -106,11 +106,14 @@ func (a *Service) Pending(w http.ResponseWriter, r *http.Request) {
 	if !a.Auth.Authorize(w, r) {
 		return
 	}
-	var n int
-	httpx.Check(a.DB.QueryRow("SELECT count(*) FROM comments WHERE status='pending'").Scan(&n))
-	var latest int64
-	httpx.Check(a.DB.QueryRow("SELECT coalesce(max(id),0) FROM comments WHERE status='pending'").Scan(&latest))
+	n, latest := a.Waiting()
 	httpx.Reply(w, 200, httpx.Object{"pending": n, "latest_id": latest})
+}
+
+// Waiting counts the comments to moderate and returns the newest one's ID.
+func (a *Service) Waiting() (n int, latest int64) {
+	httpx.Check(a.DB.QueryRow("SELECT count(*), coalesce(max(id),0) FROM comments WHERE status='pending'").Scan(&n, &latest))
+	return n, latest
 }
 
 // entry is one comment as the API returns it.

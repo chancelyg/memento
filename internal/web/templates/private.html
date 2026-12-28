@@ -145,23 +145,9 @@
 <h1>后台管理</h1>
 <div class="console-body">
 <nav class="console-nav scrollbar-thin" id="tabs" aria-label="后台管理">
-<p>日常</p>
-<a class="btn" data-variant="ghost" href="#review" aria-controls="panel-review">留言审核<span id="pending" class="badge" hidden></span></a>
-<a class="btn" data-variant="ghost" href="#favorites" aria-controls="panel-favorites">收藏</a>
-<p>网站</p>
-<a class="btn" data-variant="ghost" href="#site" aria-controls="panel-site">基本信息</a>
-<a class="btn" data-variant="ghost" href="#appearance" aria-controls="panel-appearance">外观</a>
-<a class="btn" data-variant="ghost" href="#navigation" aria-controls="panel-navigation">导航</a>
-<p>内容</p>
-<a class="btn" data-variant="ghost" href="#publish" aria-controls="panel-publish">发布</a>
-<p>集成</p>
-<a class="btn" data-variant="ghost" href="#keys" aria-controls="panel-keys">API 密钥</a>
-<a class="btn" data-variant="ghost" href="#analytics" aria-controls="panel-analytics">访问统计</a>
-<p>安全</p>
-<a class="btn" data-variant="ghost" href="#login" aria-controls="panel-login">登录</a>
-<p>帮助</p>
-<a class="btn" data-variant="ghost" href="#help" aria-controls="panel-help">写作指南</a>
-</nav>
+{{range adminGroups}}<p>{{.Title}}</p>
+{{range .Panels}}<a class="btn" data-variant="ghost" href="#{{.ID}}" aria-controls="panel-{{.ID}}">{{.Title}}{{if eq .ID "review"}}{{template "pending" $}}{{end}}</a>
+{{end}}{{end}}</nav>
 <div class="console-panels">
 <section id="panel-review" class="stack settings"><div class="heading"><h2>留言审核</h2><button type="button" id="notify" class="btn" data-variant="outline" hidden>开启通知</button></div>
 {{if .Comments}}<div class="card"><section class="admin-list">{{range .Comments}}<article><header><strong>{{.Author}}</strong><small><a href="/p/{{.Slug}}">{{or .ArticleTitle .Slug}}</a> · {{.Created}}{{with .Site}} · <a href="{{.}}" rel="nofollow ugc noopener">{{.}}</a>{{end}}{{with .Email}} · <a href="mailto:{{.}}">{{.}}</a>{{end}}</small>{{if eq .Status "pending"}}<span class="badge" data-variant="secondary">待审核</span>{{end}}</header>
@@ -204,7 +190,7 @@
 <span class="keyword">const</span> <span class="symbol">greeting</span> = <span class="literal">"Hello"</span></code></pre></div></section>
 <footer><button class="btn">保存</button><output aria-live="polite"></output></footer></form></section>
 <section id="panel-navigation" hidden class="stack settings"><h2>导航</h2>
-<form method="post" class="card" id="navigation"><section class="nav-editor">{{range .NavItems}}<div class="paired" data-key="{{.Key}}"><label class="field" data-orientation="horizontal"><input type="checkbox" role="switch" {{if .On}}checked{{end}} {{if eq .Key "diary"}}disabled{{end}}>{{.Label}}</label>
+<form method="post" class="card" id="navigation"><section class="nav-editor">{{range .NavItems}}<div class="paired" data-key="{{.Key}}"><label class="field" data-orientation="horizontal"><input type="checkbox" role="switch" {{if .On}}checked{{end}}>{{.Label}}</label>
 <div class="row-actions"><button class="btn" type="button" data-size="icon" data-variant="ghost" data-move="-1" aria-label="上移{{.Label}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></button><button class="btn" type="button" data-size="icon" data-variant="ghost" data-move="1" aria-label="下移{{.Label}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button></div></div>{{end}}</section>
 <footer><button class="btn">保存</button><output aria-live="polite"></output></footer></form></section>
 <section id="panel-analytics" hidden class="stack settings"><h2>访问统计</h2>

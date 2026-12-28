@@ -83,7 +83,9 @@ async function request(url, method = 'GET', data, headers = {}) {
     throw Error(method === 'GET' ? '读取失败。' : '写入结果未知，请先核实记录，不要直接重试。');
   }
   if (!res.ok) {
-    if (res.status === 401 && url.startsWith('/private/')) location.assign('/login?next=' + location.pathname.slice(1));
+    // The count refreshes on public pages too; an expired session must not take the reader away.
+    const background = url === '/private/comments/pending' && !$('#tabs');
+    if (res.status === 401 && url.startsWith('/private/') && !background) location.assign('/login?next=' + location.pathname.slice(1));
     if (res.status === 403 && payload.error === 'password_change_required') location.assign('/admin');
     const msg = { 413: '图片超过 10 MiB。', 401: '验证失败。如验证码已用，请等待下一组并重新登录。', 403: '请求验证失败，请刷新页面。', 412: '记录已更新，请先核对最新内容。', 404: '记录不存在。', 409: '操作冲突，原数据未被替换。', 429: '请稍后再试。' };
     if (res.status === 409 && url === '/private/diaries' && method === 'POST') {
@@ -109,6 +111,16 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') menu(false);
   if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); $('#find').click(); }
 });
+// pending refreshes every count of comments to moderate. Pages arrive with the
+// current count, so a failure leaves the last known one in place.
+async function pending() {
+  const data = await request('/private/comments/pending');
+  for (const el of all('[data-pending]')) {
+    el.textContent = data.pending || '';
+    el.hidden = !data.pending;
+  }
+  return data;
+}
 const drafts = ['memento.diary.new', 'memento.diary.edit', 'memento.phrase'];
 if ($('#account')) {
   // Opens on hover where there is a pointer, and on click, tap or keyboard everywhere.
@@ -140,6 +152,12 @@ if ($('#account')) {
   });
   root.addEventListener('focusout', e => { if (!root.contains(e.relatedTarget)) show(false); });
   document.addEventListener('click', e => { if (!root.contains(e.target)) show(false); });
+  // Entries of the page already open only change its hash.
+  for (const link of all('#account-items a')) link.addEventListener('click', () => show(false));
+  // The administration page also notifies, and a temporary password may not read the count.
+  if ($('[data-pending]') && !$('#tabs') && !$('#account-password')) window.addEventListener('focus', () => {
+    if (!document.hidden) pending().catch(() => {});
+  });
   $('#logout').onclick = async () => {
     try { await request('/session', 'DELETE'); }
     catch (e) { alert(e.message); return; }
@@ -546,6 +564,8 @@ if ($('#navigation')) {
   };
   submit('#navigation', async form => {
     const keys = all('#navigation [data-key]').filter(row => row.querySelector('input').checked).map(row => row.dataset.key);
+    // An empty value would bring the default navigation back.
+    if (!keys.length) throw Error('至少保留一项。');
     await request('/private/settings/site', 'PUT', { navigation: keys.join(' ') });
     reload();
   });
@@ -581,21 +601,19 @@ if ($('#tabs')) {
     try { localStorage.setItem('memento.notify', enabled ? 'yes' : 'no'); } catch {}
     notificationControl();
   };
-  async function pending() {
+  async function watch() {
     if (document.hidden) return;
     try {
-      const data = await request('/private/comments/pending');
-      $('#pending').textContent = data.pending || '';
-      $('#pending').hidden = !data.pending;
+      const data = await pending();
       if (seen !== undefined && data.latest_id > seen && enabled && 'Notification' in window && Notification.permission === 'granted') {
         const message = new Notification('有新留言待审核', { tag: 'memento-review' });
         message.onclick = () => { window.focus(); location.hash = 'review'; reload(); };
       }
       seen = data.latest_id;
-    } catch { $('#pending').hidden = true; }
+    } catch {}
   }
-  pending();
-  window.addEventListener('focus', pending);
+  watch();
+  window.addEventListener('focus', watch);
   function tabs() {
     // Addresses from before the redesign still land on their settings.
     const moved = { '#manage': '#favorites', '#settings': '#site', '#runtime': '#publish', '#content': '#publish' };

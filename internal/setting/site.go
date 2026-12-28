@@ -50,7 +50,9 @@ func (s Site) ContactURL() string {
 	return "mailto:" + url.PathEscape(s.Contact)
 }
 
-const Navigation = "home posts notes refs phrases favorites diary pages"
+// Navigation is the default public navigation. Values stored by earlier
+// versions may also contain "diary", which readers skip.
+const Navigation = "home posts notes refs phrases favorites pages"
 
 func ValidNavigation(value string) bool {
 	seen := map[string]bool{}
@@ -60,7 +62,7 @@ func ValidNavigation(value string) bool {
 		}
 		seen[name] = true
 	}
-	return len(seen) == 0 || seen["diary"]
+	return true
 }
 
 // Site returns the public profile. It is read from the database once and

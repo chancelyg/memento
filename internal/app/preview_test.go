@@ -39,5 +39,7 @@ func TestPreview(t *testing.T) {
 		_, err = c.a.DB.Exec("INSERT INTO phrases(body,source,private,created_at,updated_at) VALUES(?,?,?,?,?)", p.body, p.source, p.private, p.created, p.created)
 		httpx.Check(err)
 	}
+	_, err = c.a.DB.Exec("INSERT INTO comments(slug,author,body,status,owner,created) VALUES('posts','访客','写得很清楚。','pending',0,'2026-06-12'),('posts','路人','请问有后续吗？','pending',0,'2026-06-13')")
+	httpx.Check(err)
 	t.Fatal(http.ListenAndServe("127.0.0.1:28467", c.h))
 }
