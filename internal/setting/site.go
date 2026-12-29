@@ -11,14 +11,17 @@ import (
 	"sync/atomic"
 
 	"github.com/chancelyg/memento/internal/auth"
+	"github.com/chancelyg/memento/internal/content"
 	"github.com/chancelyg/memento/internal/httpx"
 )
 
 type Service struct {
 	DB   *sql.DB
 	Auth *auth.Service
-	mu   sync.Mutex
-	site atomic.Pointer[Site]
+	// Content shows the about page, whose text is kept here.
+	Content *content.Service
+	mu      sync.Mutex
+	site    atomic.Pointer[Site]
 }
 
 type Site struct {
@@ -39,6 +42,10 @@ type Site struct {
 	City     string `json:"city"`
 	Homepage string `json:"homepage"`
 	Bio      string `json:"bio"`
+	// About is the Markdown of the about page: nil until one is saved or
+	// taken over, "" when the owner removed it. AboutDate is its last change.
+	About     *string `json:"about,omitempty"`
+	AboutDate string  `json:"about_date,omitempty"`
 }
 
 // ContactURL is the link behind the stored contact, which is either a web
@@ -50,7 +57,8 @@ func (s Site) ContactURL() string {
 	return "mailto:" + url.PathEscape(s.Contact)
 }
 
-// Navigation is the default public navigation. Values stored by earlier
+// Navigation is the default public navigation. The key of the about page is
+// "pages", as stored by earlier releases. Values stored by earlier
 // versions may also contain "diary", which readers skip.
 const Navigation = "home posts notes refs phrases favorites pages"
 

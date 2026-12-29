@@ -36,7 +36,7 @@
 <button class="btn">阅读</button><output></output></form></section>
 {{else}}<section class="reading{{if not .Post.TOC}} uninterrupted{{end}}"><div>
 <article class="prose">{{with .Post}}<h1>{{.Title}}</h1>
-<div class="dateline"><span>发布于 <time>{{.Date}}</time></span>{{if and .Updated (ne .Updated .Date)}}<span>更新于 <time>{{.Updated}}</time></span>{{end}}<span>{{if .Categories}}{{.Topic}}{{else}}{{label .Kind}}{{end}}</span><span>约 {{.Minutes}} 分钟</span>{{if .Raw}}<a class="btn" data-variant="outline" data-size="sm" href="{{.URL}}/raw" title="查看 Markdown 原文">Raw</a>{{end}}</div>
+{{if eq .Kind "about"}}<div class="dateline"><span>更新于 <time>{{.Date}}</time></span></div>{{else}}<div class="dateline"><span>发布于 <time>{{.Date}}</time></span>{{if and .Updated (ne .Updated .Date)}}<span>更新于 <time>{{.Updated}}</time></span>{{end}}<span>{{if .Categories}}{{.Topic}}{{else}}{{label .Kind}}{{end}}</span><span>约 {{.Minutes}} 分钟</span>{{if .Raw}}<a class="btn" data-variant="outline" data-size="sm" href="{{.URL}}/raw" title="查看 Markdown 原文">Raw</a>{{end}}</div>{{end}}
 {{with .TOC}}<noscript><details><summary>目录</summary>{{template "toc" .}}</details></noscript>{{end}}
 {{.HTML}}
 {{end}}</article>

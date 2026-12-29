@@ -12,8 +12,8 @@
           </div>
         </div>
 {{end}}
-{{define "diary"}}<section id="diary" data-page="日记" class="stack narrow">
-  <div class="heading"><h1>日记</h1><button class="btn" id="write">写日记</button></div>
+{{define "diary"}}<section id="diary" data-page="我的日记" class="stack narrow">
+  <div class="heading"><h1>我的日记</h1><button class="btn" id="write">写日记</button></div>
   <div class="row-actions"><button id="resume" hidden class="btn" data-variant="outline">继续编辑草稿</button></div>
   <form method="post" class="fieldset" id="editor" hidden>
     <div id="entry-choice" class="row-actions">
@@ -145,16 +145,16 @@
 <h1>后台管理</h1>
 <div class="console-body">
 <nav class="console-nav scrollbar-thin" id="tabs" aria-label="后台管理">
-{{range adminGroups}}<p>{{.Title}}</p>
-{{range .Panels}}<a class="btn" data-variant="ghost" href="#{{.ID}}" aria-controls="panel-{{.ID}}">{{.Title}}{{if eq .ID "review"}}{{template "pending" $}}{{end}}</a>
-{{end}}{{end}}</nav>
+{{range ownerGroups}}<p>{{.Title}}</p>
+{{range .Entries}}{{if .Panel}}<a class="btn" data-variant="ghost" href="#{{.Panel}}" aria-controls="panel-{{.Panel}}">{{.Title}}{{if eq .Panel "review"}}{{template "pending" $}}{{end}}</a>
+{{end}}{{end}}{{end}}</nav>
 <div class="console-panels">
-<section id="panel-review" class="stack settings"><div class="heading"><h2>留言审核</h2><button type="button" id="notify" class="btn" data-variant="outline" hidden>开启通知</button></div>
+<section id="panel-review" class="stack settings"><div class="heading"><h2>留言审查</h2><button type="button" id="notify" class="btn" data-variant="outline" hidden>开启通知</button></div>
 {{if .Comments}}<div class="card"><section class="admin-list">{{range .Comments}}<article><header><strong>{{.Author}}</strong><small><a href="/p/{{.Slug}}">{{or .ArticleTitle .Slug}}</a> · {{.Created}}{{with .Site}} · <a href="{{.}}" rel="nofollow ugc noopener">{{.}}</a>{{end}}{{with .Email}} · <a href="mailto:{{.}}">{{.}}</a>{{end}}</small>{{if eq .Status "pending"}}<span class="badge" data-variant="secondary">待审核</span>{{end}}</header>
 {{if gt (len .Body) 300}}<details class="disclosure"><summary>{{printf "%.70s" .Body}}… 展开</summary><p>{{.Body}}</p></details>{{else}}<p>{{.Body}}</p>{{end}}<div class="row-actions" data-comment="{{.ID}}">
 {{if eq .Status "pending"}}<button class="btn" data-size="sm" data-status="approved">通过</button><button class="btn" data-size="sm" data-variant="outline" data-status="rejected">丢弃</button>{{else}}<button class="btn" data-size="sm" data-variant="outline" data-status="pending">撤销通过</button>{{end}}</div></article>{{end}}</section></div>{{else}}<p>暂无留言。</p>{{end}}
 <nav class="row-actions">{{template "links" .CommentLinks}}</nav></section>
-<section id="panel-favorites" hidden class="stack settings"><div class="heading"><h2>收藏</h2><button type="button" class="btn" id="favorite-new">新增收藏</button></div>
+<section id="panel-favorites" hidden class="stack settings"><div class="heading"><h2>收藏内容</h2><button type="button" class="btn" id="favorite-new">新增收藏</button></div>
 <form method="post" id="favorite" class="card" hidden><header><h3>新增收藏</h3></header>
 <section class="fieldset"><div class="row-actions"><label class="btn" data-variant="outline"><input type="radio" name="type" value="movie" required>电影</label><label class="btn" data-variant="outline"><input type="radio" name="type" value="book" required>图书</label><label class="btn" data-variant="outline"><input type="radio" name="type" value="game" required>游戏</label></div>
 <label class="field">名称<input class="input" name="name" required></label><label class="field">海报<input class="input" name="poster" type="file" accept="image/*" required></label><label class="field">来源链接<input class="input" name="url" type="url"></label>
@@ -166,14 +166,14 @@
 <footer><button class="btn">保存</button><button class="btn" type="reset" data-variant="ghost">取消</button><output aria-live="polite"></output></footer></form>
 {{if .Favorites}}<div class="card"><section class="admin-list">{{range .Favorites}}<div class="paired"><a href="/favorites/{{.id}}">{{if .has_image}}<img src="{{.image_url}}" alt="" loading="lazy">{{else}}<span></span>{{end}}<span>{{.name}}<br><time>{{.sort_date}}</time></span></a>
 <div class="row-actions"><button class="btn" data-size="sm" data-variant="outline" data-edit="{{.id}}">编辑</button><button class="btn" data-size="sm" data-variant="outline" data-delete="{{.id}}">删除</button></div></div>{{end}}</section></div>{{else}}<p>还没有收藏。</p>{{end}}</section>
-<section id="panel-site" hidden class="stack settings"><h2>基本信息</h2>
+<section id="panel-site" hidden class="stack settings"><h2>基本设置</h2>
 <form method="post" class="card" data-settings><header><h3>站点资料</h3></header>
 <section class="fieldset"><label class="field">站点名称<input class="input" name="name" required maxlength="30" value="{{.Site.Name}}"></label><label class="field">欢迎语<input class="input" name="welcome" value="{{.Site.Welcome}}"></label><label class="field">简介<input class="input" name="slogan" value="{{.Site.Slogan}}"></label><label class="field">联系方式<input class="input" name="contact" value="{{.Site.Contact}}" placeholder="邮箱或网址"></label></section>
 <footer><button class="btn">保存</button><output aria-live="polite"></output></footer></form>
 <form method="post" class="card" data-runtime><header><h3>地址与时区</h3></header>
 <section class="fieldset"><label class="field">站点地址<input class="input" name="origin" type="url" value="{{.Runtime.Origin}}" placeholder="https://www.example.org"></label><label class="field">时区<input class="input" name="zone" required value="{{.Runtime.Zone}}" placeholder="Asia/Shanghai"></label></section>
 <footer><button class="btn">保存</button><output aria-live="polite"></output></footer></form></section>
-<section id="panel-appearance" hidden class="stack settings"><h2>外观</h2>
+<section id="panel-appearance" hidden class="stack settings"><h2>外观配置</h2>
 <form id="icon" class="card"><header><h3>站点图标</h3></header>
 <section class="enrol">{{if .Site.Icon}}<img class="glyph" src="{{.Site.Icon}}" alt="当前图标">{{else}}<span class="glyph"></span>{{end}}<label class="field">选择图片<input class="input" name="picture" type="file" accept="image/png,image/jpeg" required></label></section>
 <footer><button class="btn">上传</button>{{if .Site.Icon}}<button class="btn" type="button" id="icon-delete" data-variant="ghost">移除</button>{{end}}<output aria-live="polite"></output></footer></form>
@@ -188,9 +188,8 @@
 <label class="btn" data-variant="outline"><input type="radio" name="code_style" value="night" {{if eq .Site.CodeStyle "night"}}checked{{end}}>夜间</label></div>
 <div class="snippet"><pre class="scrollbar scrollbar-thin"><code><span class="remark">// 代码预览</span>
 <span class="keyword">const</span> <span class="symbol">greeting</span> = <span class="literal">"Hello"</span></code></pre></div></section>
-<footer><button class="btn">保存</button><output aria-live="polite"></output></footer></form></section>
-<section id="panel-navigation" hidden class="stack settings"><h2>导航</h2>
-<form method="post" class="card" id="navigation"><section class="nav-editor">{{range .NavItems}}<div class="paired" data-key="{{.Key}}"><label class="field" data-orientation="horizontal"><input type="checkbox" role="switch" {{if .On}}checked{{end}}>{{.Label}}</label>
+<footer><button class="btn">保存</button><output aria-live="polite"></output></footer></form>
+<form method="post" class="card" id="navigation"><header><h3>导航</h3></header><section class="nav-editor">{{range .NavItems}}<div class="paired" data-key="{{.Key}}"><label class="field" data-orientation="horizontal"><input type="checkbox" role="switch" {{if .On}}checked{{end}}>{{.Label}}</label>
 <div class="row-actions"><button class="btn" type="button" data-size="icon" data-variant="ghost" data-move="-1" aria-label="上移{{.Label}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></button><button class="btn" type="button" data-size="icon" data-variant="ghost" data-move="1" aria-label="下移{{.Label}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button></div></div>{{end}}</section>
 <footer><button class="btn">保存</button><output aria-live="polite"></output></footer></form></section>
 <section id="panel-analytics" hidden class="stack settings"><h2>访问统计</h2>
@@ -200,9 +199,9 @@
 <label class="field" data-orientation="horizontal"><input type="checkbox" role="switch" name="csp" {{if ne .Site.CSP "off"}}checked{{end}}>内容安全策略（CSP）</label>
 <p id="csp-risk" {{if ne .Site.CSP "off"}}hidden{{end}}>安全风险：已允许公开页面加载统计代码中的外站脚本，并向任意 HTTPS 地址发送数据。它能读取和改动公开页面，读取这个浏览器里保存的日记和片语草稿；登录前打开的公开页面如果没有关闭，它还能以你的身份访问后台。只使用你信任的统计服务。</p></section>
 <footer><button class="btn">保存</button><output aria-live="polite"></output></footer></form></section>
-<section id="panel-publish" hidden class="stack settings"><h2>发布</h2>
+<section id="panel-publish" hidden class="stack settings"><h2>博客内容</h2>
 <form method="post" id="refresh" class="card"><header><h3>当前版本</h3></header>
-<section><p>{{.Count}} 篇{{if .Revision}} · <code title="{{.Revision}}">{{printf "%.10s" .Revision}}</code>{{else}} · 尚未发布{{end}}</p></section>
+<section><p>{{.Count}} 篇{{if .Revision}} · <code title="{{.Revision}}">{{printf "%.10s" .Revision}}</code>{{else}} · 尚未发布{{end}}</p>{{with .Ignored}}<p>pages/ 目录已停用，这些文件没有发布：{{range $i, $f := .}}{{if $i}}、{{end}}<code>{{$f}}</code>{{end}}</p>{{end}}</section>
 <footer><button class="btn">刷新内容</button><output aria-live="polite"></output></footer></form>
 <form method="post" class="card" data-runtime><header><h3>内容来源</h3><div class="card-action">{{template "help" "source"}}</div></header>
 <section class="fieldset"><label class="field">仓库地址<input class="input" name="repository" value="{{.Runtime.Repository}}" placeholder="数据目录下的 content/"></label><label class="field">分支<input class="input" name="branch" value="{{.Runtime.Branch}}" placeholder="main"></label></section>
@@ -216,7 +215,12 @@
 <form method="post" class="card" data-runtime><header><h3>PlantUML</h3></header>
 <section class="fieldset"><label class="field">服务地址<input class="input" name="plantuml" type="url" value="{{.Runtime.PlantUML}}" placeholder="https://www.plantuml.com/plantuml"></label></section>
 <footer><button class="btn">保存</button><output aria-live="polite"></output></footer></form></section>
-<section id="panel-keys" hidden class="stack settings"><h2>API 密钥</h2>
+<section id="panel-about" hidden class="stack settings"><div class="heading"><h2>关于博客</h2>{{if .About}}<a class="btn" data-variant="outline" href="/p/about">查看页面 →</a>{{end}}</div>
+<form method="post" class="card" id="about-form"><header><h3>页面正文</h3><div class="card-action"><div class="modes" role="group" aria-label="编辑方式"><button type="button" class="btn" data-size="sm" data-variant="secondary" data-view="write" aria-pressed="true">写入</button><button type="button" class="btn" data-size="sm" data-variant="ghost" data-view="preview" aria-pressed="false">预览</button></div></div></header>
+<section><div id="about-write"><span class="writing"><textarea class="textarea" name="body" aria-label="页面正文（Markdown）" maxlength="10000" placeholder="用 Markdown 介绍这个博客。留空则不显示关于页面。">{{.About}}</textarea></span></div>
+<div id="about-preview" hidden><div class="writing"><article class="prose"></article></div></div></section>
+<footer><button class="btn">保存</button><output aria-live="polite"></output></footer></form></section>
+<section id="panel-keys" hidden class="stack settings"><h2>API-KEY</h2>
 <form method="post" id="new-key" class="card"><header><h3>新建密钥</h3><div class="card-action">{{template "help" "api-key"}}</div></header>
 <section class="profile-pair"><label class="field">名称<input class="input" name="name" required maxlength="40" placeholder="读书工具"></label>
 <label class="field">有效期<select name="days">{{range .Lifetimes}}<option value="{{.}}">{{if .}}{{.}} 天{{else}}不过期{{end}}</option>{{end}}</select></label></section>
@@ -224,7 +228,7 @@
 {{if .Keys}}<div class="card"><header><h3>已有密钥</h3></header><div class="table-container scrollbar scrollbar-thin"><table class="table"><thead><tr><th>名称</th><th>密钥</th><th>创建</th><th>到期</th><th></th></tr></thead><tbody>
 {{range .Keys}}<tr><td>{{.Name}}</td><td><code>{{.Prefix}}…</code></td><td>{{.Created}}</td><td>{{if .Expired}}<span class="badge" data-variant="destructive">已过期</span>{{else if .Expires}}{{.Expires}}{{else}}不过期{{end}}</td><td><button class="btn" type="button" data-size="sm" data-variant="ghost" data-delete-key="{{.ID}}" data-name="{{.Name}}">删除</button></td></tr>{{end}}
 </tbody></table></div></div>{{end}}</section>
-<section id="panel-login" hidden class="stack settings"><h2>登录</h2>
+<section id="panel-login" hidden class="stack settings"><h2>登录安全</h2>
 <form method="post" id="credentials" class="card"><header><h3>登录名与密码</h3></header>
 <section class="fieldset">
 <div class="field"><label for="credentials-current">当前密码</label><div class="inline-action"><input class="input" id="credentials-current" name="current" type="password" required autocomplete="current-password"><button class="btn" type="button" id="credentials-verify" data-variant="outline">验证</button></div></div>

@@ -72,7 +72,7 @@ func (a *Server) commentPage(v *view, r *http.Request, slug string) {
 	}
 }
 
-var labels = map[string]string{"posts": "长文", "notes": "短文", "refs": "参考", "pages": "页面", "archive": "归档", "login": "登录", "profile": "账户设置", "diary": "日记", "admin": "后台管理", "search": "搜索", "favorites": "收藏", "phrases": "片语", "home": "首页"}
+var labels = map[string]string{"posts": "长文", "notes": "短文", "refs": "参考", "about": "关于", "archive": "归档", "login": "登录", "profile": "账户设置", "diary": "我的日记", "admin": "后台管理", "search": "搜索", "favorites": "收藏", "phrases": "片语", "home": "首页"}
 
 type link struct {
 	Title, URL string
@@ -82,12 +82,13 @@ type link struct {
 type view struct {
 	Columns                                                                                []*content.Article
 	BannerVersion                                                                          string
+	Ignored                                                                                []string
 	CommentLinks                                                                           []link
 	Years                                                                                  []string
 	Today                                                                                  string
 	Site                                                                                   setting.Site
 	CSRF, Username, Title, Page, Canonical, Description, Image, Query, Tag, Kind, Revision string
-	Published, Modified                                                                    string
+	About, Published, Modified                                                             string
 	Schema                                                                                 template.JS
 	Tracker                                                                                template.HTML
 	Nav, Tags, Pages, Filters                                                              []link
@@ -106,23 +107,45 @@ type view struct {
 	NavItems                                                                               []navItem
 }
 
-// adminGroup is one group of administration panels. The account menu and the
-// administration page list the same groups.
-type adminGroup struct {
-	Title  string
-	Panels []adminPanel
+// ownerGroup is one group of the owner's entries, by what they are for. The
+// account menu lists them all, the administration page only its own panels.
+type ownerGroup struct {
+	Title   string
+	Entries []ownerEntry
 }
 
-// adminPanel is shown at /admin#ID, in the element panel-ID.
-type adminPanel struct{ ID, Title string }
+// ownerEntry is a panel at /admin#Panel, in the element panel-Panel, or, with
+// no Panel, the page at Path.
+type ownerEntry struct{ Title, Panel, Path string }
 
-var adminGroups = []adminGroup{
-	{"日常", []adminPanel{{"review", "留言审核"}, {"favorites", "收藏"}}},
-	{"网站", []adminPanel{{"site", "基本信息"}, {"appearance", "外观"}, {"navigation", "导航"}}},
-	{"内容", []adminPanel{{"publish", "发布"}}},
-	{"集成", []adminPanel{{"keys", "API 密钥"}, {"analytics", "访问统计"}}},
-	{"安全", []adminPanel{{"login", "登录"}}},
-	{"帮助", []adminPanel{{"help", "写作指南"}}},
+func (e ownerEntry) URL() string {
+	if e.Panel == "" {
+		return e.Path
+	}
+	return "/admin#" + e.Panel
+}
+
+var ownerGroups = []ownerGroup{
+	{"网站配置", []ownerEntry{
+		{Title: "基本设置", Panel: "site"},
+		{Title: "外观配置", Panel: "appearance"},
+		{Title: "访问统计", Panel: "analytics"},
+	}},
+	{"内容管理", []ownerEntry{
+		{Title: "留言审查", Panel: "review"},
+		{Title: "收藏内容", Panel: "favorites"},
+		{Title: "博客内容", Panel: "publish"},
+		{Title: "关于博客", Panel: "about"},
+		{Title: "我的日记", Path: "/diary"},
+	}},
+	{"账户管理", []ownerEntry{
+		{Title: "登录安全", Panel: "login"},
+		{Title: "API-KEY", Panel: "keys"},
+		{Title: "账户设置", Path: "/profile"},
+	}},
+	{"帮助", []ownerEntry{
+		{Title: "写作指南", Panel: "help"},
+	}},
 }
 
 // navItem is one row of the navigation editor.
@@ -257,10 +280,10 @@ func (a *Server) Page(w http.ResponseWriter, r *http.Request) {
 			dest = "/"
 		}
 		if key == "pages" {
-			if idx.BySlug["about"] == nil {
+			if a.Content.Find(content.AboutSlug) == nil {
 				continue
 			}
-			dest = "/p/about"
+			dest = "/p/" + content.AboutSlug
 			title = "关于"
 		}
 		v.Nav = append(v.Nav, link{title, dest, route == dest})
@@ -289,18 +312,22 @@ func (a *Server) Page(w http.ResponseWriter, r *http.Request) {
 				v.Runtime.Hooked = time.Unix(t, 0).In(a.Config.Zone()).Format("2006-01-02 15:04")
 			}
 			v.NavItems = navItems(v.Site.Navigation)
+			if v.Site.About != nil {
+				v.About = *v.Site.About
+			}
 			for _, k := range a.Auth.Keys() {
 				v.Keys = append(v.Keys, apiKey{k.ID, k.Name, k.Prefix, k.CreatedDate(a.Config.Zone()), k.ExpiresDate(a.Config.Zone()), k.Expired})
 			}
 			v.Lifetimes = auth.Lifetimes
 			v.Revision = idx.Revision
+			v.Ignored = idx.Ignored
 			v.Count = len(idx.Posts)
 			a.commentPage(&v, r, "")
 			v.Favorites, v.Total = a.Favorites.List("", "", page, 24)
 			v.paginate(r, v.Total, page, 24)
 		}
 	case strings.HasPrefix(id, "p/"):
-		p := idx.BySlug[strings.TrimPrefix(id, "p/")]
+		p := a.Content.Find(strings.TrimPrefix(id, "p/"))
 		if p == nil {
 			httpx.Fail(w, 404)
 			return
@@ -374,10 +401,11 @@ func (a *Server) Page(w http.ResponseWriter, r *http.Request) {
 	case id == "home" || id == "posts" || id == "notes" || id == "refs" || id == "search" || id == "archive":
 		tags := []string{}
 		seen := map[string]bool{}
-		for _, p := range idx.Posts {
-			if p.Kind == "pages" && id != "search" {
-				continue
-			}
+		posts := idx.Posts
+		if about := a.Content.About(); about != nil && id == "search" {
+			posts = append([]*content.Article{about}, posts...)
+		}
+		for _, p := range posts {
 			if (id == "posts" || id == "notes" || id == "refs") && id != p.Kind || id == "search" && v.Kind != "" && v.Kind != p.Kind {
 				continue
 			}
@@ -444,7 +472,7 @@ func (a *Server) Page(w http.ResponseWriter, r *http.Request) {
 			sort.SliceStable(v.Articles, func(i, j int) bool { return v.Articles[i].Pinned && !v.Articles[j].Pinned })
 		}
 		if id == "search" {
-			v.Filters = links(r.URL.Query(), "type", []string{"", "posts", "notes", "refs", "pages"}, labels)
+			v.Filters = links(r.URL.Query(), "type", []string{"", "posts", "notes", "refs"}, labels)
 			v.Private = true
 		}
 		if id == "notes" || id == "posts" || id == "search" {
@@ -521,12 +549,13 @@ func (a *Server) Feed(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`)
 		fmt.Fprintf(w, "<url><loc>%s/</loc></url>", esc(base))
 	}
-	for _, p := range a.Content.Current().Posts {
+	posts := a.Content.Current().Posts
+	if about := a.Content.About(); about != nil && !rss {
+		posts = append([]*content.Article{about}, posts...)
+	}
+	for _, p := range posts {
 		link := esc(base + p.URL())
 		if rss {
-			if p.Kind == "pages" {
-				continue
-			}
 			t, _ := time.Parse(time.DateOnly, p.Date)
 			fmt.Fprintf(w, "<item><title>%s</title><link>%s</link><guid>%s</guid><pubDate>%s</pubDate><description>%s</description></item>", esc(p.Title), link, link, t.Format(time.RFC1123Z), esc(p.Summary))
 		} else {

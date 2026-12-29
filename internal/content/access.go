@@ -54,7 +54,7 @@ func (a *Service) Allowed(r *http.Request, p *Article) bool {
 }
 
 func (a *Service) Unlock(w http.ResponseWriter, r *http.Request) {
-	p := a.Current().BySlug[chi.URLParam(r, "slug")]
+	p := a.Find(chi.URLParam(r, "slug"))
 	if !a.Auth.Origin(r) || p == nil || p.Password == "" {
 		httpx.Fail(w, 403)
 		return

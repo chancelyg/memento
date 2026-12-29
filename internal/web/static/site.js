@@ -254,6 +254,35 @@ function saved(form) {
   out.textContent = '已保存';
   setTimeout(() => { if (out.textContent === '已保存') out.textContent = ''; }, 2400);
 }
+if ($('#about-form')) {
+  const form = $('#about-form'), out = form.querySelector('output'), article = $('#about-preview article');
+  const show = view => {
+    for (const el of all('#about-form [data-view]')) selection(el, el.dataset.view === view);
+    $('#about-write').hidden = view !== 'write';
+    $('#about-preview').hidden = view !== 'preview';
+  };
+  $('#about-form [data-view=write]').onclick = () => { show('write'); form.elements.body.focus(); };
+  $('#about-form [data-view=preview]').onclick = async event => {
+    out.textContent = '';
+    const body = form.elements.body.value;
+    if (!body.trim()) {
+      article.replaceChildren(element('p', '还没有内容，不显示关于页面。'));
+      return show('preview');
+    }
+    const done = busy(event.currentTarget);
+    try {
+      const { html } = await request('/private/settings/about/preview', 'POST', { body });
+      // Rendered by the server exactly like the public page, which drops raw HTML.
+      article.replaceChildren(...new DOMParser().parseFromString(html, 'text/html').body.childNodes);
+      show('preview');
+    } catch (error) { out.textContent = error.message; } finally { done(); }
+  };
+  submit('#about-form', async (_, data) => {
+    await request('/private/settings/about', 'PUT', data);
+    // The navigation link appears or goes with the text.
+    reload();
+  });
+}
 // Runtime cards send only their own fields.
 submit('[data-runtime]', async (form, data) => {
   for (const key of ['ttl', 'permit_days']) if (key in data) data[key] = Number(data[key]);
@@ -616,9 +645,9 @@ if ($('#tabs')) {
   window.addEventListener('focus', watch);
   function tabs() {
     // Addresses from before the redesign still land on their settings.
-    const moved = { '#manage': '#favorites', '#settings': '#site', '#runtime': '#publish', '#content': '#publish' };
+    const moved = { '#manage': '#favorites', '#settings': '#site', '#runtime': '#publish', '#content': '#publish', '#navigation': '#appearance' };
     const hash = moved[location.hash] || location.hash;
-    const active = all('#tabs a').find(el => el.hash === hash) || $('#tabs a');
+    const active = all('#tabs a').find(el => el.hash === hash) || $('#tabs a[href="#review"]');
     for (const link of all('#tabs a')) {
       document.getElementById(link.getAttribute('aria-controls')).hidden = link !== active;
       link.dataset.variant = link === active ? 'secondary' : 'ghost';

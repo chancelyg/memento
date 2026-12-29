@@ -46,7 +46,11 @@ func TestSearchMetadata(t *testing.T) {
 		t.Fatalf("article schema: %v", ld)
 	}
 
-	about := c.expect("GET", "/p/pages", "", 200)
+	c.login()
+	c.expect("PUT", "/private/settings/about", `{"body":"关于本站"}`, 204)
+	c.expect("DELETE", "/session", "", 204)
+	c.cookie, c.csrf = nil, ""
+	about := c.expect("GET", "/p/about", "", 200)
 	if ld := schema(t, about); ld["@type"] != "WebPage" || !strings.Contains(about, `og:type" content="website"`) || strings.Contains(about, "article:published_time") {
 		t.Fatalf("page schema: %v", ld)
 	}

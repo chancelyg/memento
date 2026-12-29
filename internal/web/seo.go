@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/chancelyg/memento/internal/content"
 	"github.com/chancelyg/memento/internal/httpx"
 )
 
@@ -38,7 +39,7 @@ func (a *Server) seo(v *view, r *http.Request) {
 	case v.Page == "article" && v.Post != nil:
 		p := v.Post
 		data = map[string]any{"@type": "WebPage", "name": p.Title, "url": v.Canonical}
-		if p.Kind != "pages" {
+		if p.Kind != content.AboutSlug {
 			v.Published, v.Modified = a.stamp(p.Date), a.stamp(p.Revised())
 			data = map[string]any{
 				"@type":            "BlogPosting",

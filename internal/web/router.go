@@ -132,6 +132,8 @@ func (a *Server) Router() http.Handler {
 	r.Get("/media/home.jpg", a.Settings.Banner)
 	r.Get("/media/icon.png", a.Settings.Icon)
 	r.Get("/p/{slug}/raw", a.Content.Raw)
+	r.Put("/private/settings/about", a.Settings.About)
+	r.Post("/private/settings/about/preview", a.Settings.About)
 	// Public reading also answers HEAD, which link checkers and previews send
 	// first. Only handlers that never branch on the method are registered.
 	r.Get("/media/{slug}/*", a.Content.Media)

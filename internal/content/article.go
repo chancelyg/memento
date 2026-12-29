@@ -31,7 +31,7 @@ import (
 )
 
 // Kinds are the content directories, in the order they are read.
-var Kinds = []string{"posts", "notes", "refs", "pages"}
+var Kinds = []string{"posts", "notes", "refs"}
 
 const maxArticle = 4 << 20
 
@@ -112,6 +112,7 @@ type Index struct {
 	BySlug   map[string]*Article
 	Root     string // published tree on disk
 	Revision string
+	Ignored  []string // files in the retired pages directory, not published
 }
 
 var (
@@ -122,6 +123,9 @@ var (
 
 // image resolves a local reference relative to the article and records it.
 func (p *Article) image(root, ref string) (string, error) {
+	if p.Slug == AboutSlug && p.File == "" {
+		return "", fmt.Errorf("「关于」不支持本地图片：%s", ref)
+	}
 	file := path.Join(path.Dir(p.File), ref)
 	if !fs.ValidPath(file) || file == "." {
 		return "", fmt.Errorf("图片路径越界：%s", ref)
@@ -383,6 +387,15 @@ func parse(root, rev string, d *diagrams) (*Index, error) {
 			}
 			idx.BySlug[p.Slug] = p
 			idx.Posts = append(idx.Posts, p)
+		}
+	}
+	entries, err := os.ReadDir(path.Join(root, retired))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	for _, e := range entries {
+		if e.Type().IsRegular() && strings.HasSuffix(e.Name(), ".md") {
+			idx.Ignored = append(idx.Ignored, retired+"/"+e.Name())
 		}
 	}
 	sort.Slice(idx.Posts, func(i, j int) bool {

@@ -3,6 +3,7 @@ package app
 import (
 	"database/sql"
 	"fmt"
+	"log"
 
 	"golang.org/x/crypto/bcrypt"
 
@@ -68,7 +69,15 @@ func assemble(dir string, db *sql.DB) (*web.Server, error) {
 	if err := articles.Load(); err != nil {
 		return nil, err
 	}
-	settings := &setting.Service{DB: db, Auth: sessions}
+	settings := &setting.Service{DB: db, Auth: sessions, Content: articles}
+	if err := settings.SyncAbout(); err != nil {
+		return nil, fmt.Errorf("about page: %w", err)
+	}
+	articles.Published = func() {
+		if err := settings.SyncAbout(); err != nil {
+			log.Printf("about page not updated: %v", err)
+		}
+	}
 	return &web.Server{
 		DB:        db,
 		Config:    cfg,

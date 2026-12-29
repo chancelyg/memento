@@ -34,7 +34,7 @@ func TestAccountMenu(t *testing.T) {
 	if strings.Contains(nav, "/diary") || !strings.Contains(nav, `href="/posts"`) || strings.Index(nav, "长文") > strings.Index(nav, "首页") || strings.Contains(nav, "短文") {
 		t.Fatal("stored navigation", nav)
 	}
-	for _, want := range []string{"hi admin</span>" + badge, "留言审核" + badge, `href="/diary"`, `href="/profile"`} {
+	for _, want := range []string{"hi admin</span>" + badge, "留言审查" + badge, `href="/diary"`, `href="/profile"`} {
 		if !strings.Contains(page, want) {
 			t.Fatal("menu lacks", want)
 		}

@@ -47,7 +47,7 @@ func Templates() (*template.Template, error) {
 	}
 	return template.New("site").Funcs(template.FuncMap{
 		"assetVersion": func() string { return version },
-		"adminGroups":  func() []adminGroup { return adminGroups },
+		"ownerGroups":  func() []ownerGroup { return ownerGroups },
 		"help":         func() template.HTML { return template.HTML(guide.String()) },
 		"fieldName": func(key string) string {
 			names := map[string]string{"director": "导演", "writers": "编剧", "cast": "主演", "country": "地区", "language": "语言", "duration": "片长", "imdb": "IMDb", "author": "作者", "isbn": "ISBN", "pages": "页数", "price": "定价", "binding": "装帧", "series": "系列", "developer": "开发商", "publisher": "发行方", "platforms": "平台"}

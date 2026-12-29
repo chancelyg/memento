@@ -1,3 +1,4 @@
+{{define "symbol"}}<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{{if eq . "site"}}<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>{{else if eq . "appearance"}}<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/>{{else if eq . "analytics"}}<path d="M4 20h16M7 16v-5M12 16V5M17 16V9"/>{{else if eq . "review"}}<path d="M20 4H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h3v4l5-4h8a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1Z"/>{{else if eq . "favorites"}}<path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1Z"/>{{else if eq . "publish"}}<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8ZM14 3v5h5M9 13h6M9 17h6"/>{{else if eq . "about"}}<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>{{else if eq . "login"}}<path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6ZM9 12l2 2 4-4"/>{{else if eq . "keys"}}<circle cx="8" cy="16" r="4"/><path d="m11 13 9-9M16 8l3 3"/>{{else if eq . "help"}}<path d="M12 7a4 4 0 0 0-4-3H3v14h6a3 3 0 0 1 3 3 3 3 0 0 1 3-3h6V4h-5a4 4 0 0 0-4 3ZM12 7v14"/>{{else if eq . "/diary"}}<path d="M12 20h9M16.5 4a2 2 0 0 1 3 3L8 18.5l-4 1 1-4Z"/>{{else if eq . "/profile"}}<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>{{end}}</svg>{{end}}
 {{define "pending"}}<span class="badge" data-pending{{if not .Pending}} hidden{{end}}>{{with .Pending}}{{.}}{{end}}</span>{{end}}
 {{define "links"}}{{range .}}<a href="{{.URL}}" class="btn" data-variant="{{if .Active}}secondary{{else}}ghost{{end}}" {{if .Active}}aria-current="page"{{end}}>{{.Title}}</a>{{end}}{{end}}
 {{define "base"}}<!doctype html>
@@ -37,18 +38,15 @@
     <button id="theme" class="btn" data-variant="ghost" data-size="icon" aria-label="切换深浅色" title="切换深浅色"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg></button>
     {{if not .CSRF}}<a href="/login" id="signin" class="btn" data-size="sm" data-variant="outline">登录</a>
     {{else}}<div class="dropdown-menu" id="account-menu">
-      <button type="button" id="account" class="btn" data-variant="outline" aria-haspopup="menu" aria-controls="account-items" aria-expanded="false"><span class="greeting">hi {{.Username}}</span>{{template "pending" .}}</button>
+      <button type="button" id="account" class="btn" data-variant="ghost" aria-haspopup="menu" aria-controls="account-items" aria-expanded="false"><span class="greeting">hi {{.Username}}</span>{{template "pending" .}}<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
       <div data-popover data-align="end" class="overview scrollbar-thin" aria-hidden="true">
         <div role="menu" id="account-items" aria-labelledby="account">
           {{if .MustChange}}<a role="menuitem" href="/admin">设置新密码</a>
-          {{else}}<a role="menuitem" href="/diary">日记</a>
-          <a role="menuitem" href="/profile">账户设置</a>
-          <hr role="separator">
-          <div class="directory">{{range adminGroups}}<div role="group" aria-label="{{.Title}}"><span data-group-label aria-hidden="true">{{.Title}}</span>
-            {{range .Panels}}<a role="menuitem" href="/admin#{{.ID}}">{{.Title}}{{if eq .ID "review"}}{{template "pending" $}}{{end}}</a>
+          {{else}}<div class="directory">{{range ownerGroups}}<div role="group" aria-label="{{.Title}}"><span data-group-label aria-hidden="true">{{.Title}}</span>
+            {{range .Entries}}<a role="menuitem" href="{{.URL}}">{{template "symbol" or .Panel .Path}}{{.Title}}{{if eq .Panel "review"}}{{template "pending" $}}{{end}}</a>
             {{end}}</div>{{end}}</div>
-          {{end}}<hr role="separator">
-          <button type="button" role="menuitem" id="logout">退出登录</button>
+          <hr role="separator">{{end}}
+          <button type="button" role="menuitem" id="logout"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3M15 17l5-5-5-5M20 12H9"/></svg>退出登录</button>
         </div>
       </div>
     </div>{{end}}

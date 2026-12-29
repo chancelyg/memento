@@ -122,6 +122,7 @@ time { font-variant-numeric: tabular-nums; }
 .prose h1 { margin: .6rem 0 1.55rem; }
 .prose > .dateline { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin: -.75rem 0 2rem; padding-bottom: 1.1rem; border-bottom: 1px solid var(--border); color: var(--muted-foreground); font-size: .875rem; line-height: 1.6; }
 .prose h2 { font-size: 1.5rem; margin: 2.1em 0 .8em; scroll-margin-top: 1.5rem; }
+.prose > h2:first-child { margin-top: 0; }
 .prose > p, .prose > ol, .prose > blockquote { margin-block: 1.25em; }
 .prose > ol { list-style: decimal; padding-left: 1.6em; }
 .prose ul { list-style: disc; padding-left: 1.6em; margin-block: 1em; }
@@ -237,8 +238,16 @@ html:has(.viewer[open]) { overflow: hidden; }
 
 /* Account and site administration */
 .greeting { max-width: 10rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.overview { max-height: calc(100dvh - 7rem); overscroll-behavior: contain; }
-.directory { display: grid; grid-template-columns: repeat(2,minmax(9rem,1fr)); gap: .25rem .5rem; }
+/* Headings are small and gray, entries larger with a symbol, so the two are
+   never mistaken for each other. */
+.overview { max-height: calc(100dvh - 7rem); overscroll-behavior: contain; padding: .375rem; border-radius: .75rem; }
+.overview [role="menuitem"] { gap: .625rem; padding: .3125rem .625rem; font-size: .9375rem; line-height: 1.5rem; cursor: pointer; }
+.overview [role="menuitem"] > svg { width: 1.125rem; height: 1.125rem; color: var(--muted-foreground); }
+.overview [role="menuitem"]:is(:hover,:focus-visible) > svg { color: inherit; }
+.directory { min-width: 13rem; }
+.directory > div + div { margin-top: .375rem; padding-top: .375rem; border-top: 1px solid var(--border); }
+.directory > div > span { padding: .25rem .625rem; font-size: .75rem; line-height: 1rem; cursor: default; user-select: none; }
+.overview hr { margin: .375rem 0; }
 .directory a > span { margin-left: auto; }
 .account:not([hidden]), .settings:not([hidden]) { gap: 1.25rem; }
 .account h3, .settings h3 { font-weight: 600; }
@@ -292,7 +301,6 @@ html:has(.viewer[open]) { overflow: hidden; }
   .masthead { gap: .5rem; padding-block: 1rem; }
   .tools { gap: 0; }
   .greeting { max-width: 5.5rem; }
-  .directory { grid-template-columns: minmax(9rem,1fr); }
   .brand { font-size: 1.2rem; }
   .panorama { aspect-ratio: 2.2 / 1; }
   .query-bar:has(> :nth-child(3):last-child) { grid-template-columns: minmax(0,1fr) auto; }

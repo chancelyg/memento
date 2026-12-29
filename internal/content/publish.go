@@ -39,8 +39,11 @@ type Service struct {
 	Config  *config.Store
 	Dir     string
 	current atomic.Pointer[Index]
-	refresh sync.Mutex
-	pending sync.WaitGroup
+	about   atomic.Pointer[Article]
+	// Published, when set, runs after a refresh switched the site.
+	Published func()
+	refresh   sync.Mutex
+	pending   sync.WaitGroup
 }
 
 const maxTree = 1 << 30
@@ -105,7 +108,10 @@ func (l *limit) copy(dst *os.Root, name string, src io.Reader, size int64) error
 }
 
 func wanted(name string) bool {
-	kind, _, _ := strings.Cut(name, "/")
+	kind, file, _ := strings.Cut(name, "/")
+	if kind == retired {
+		return strings.HasSuffix(file, ".md") && !strings.Contains(file, "/")
+	}
 	for _, k := range Kinds {
 		if kind == k && !strings.Contains("/"+name+"/", "/.git/") {
 			return true
@@ -320,6 +326,9 @@ func (a *Service) Update(expected string) error {
 	if err != nil {
 		return err
 	}
+	if p := next.BySlug[AboutSlug]; p != nil && a.About() != nil {
+		return fmt.Errorf("%s：slug about 已用于后台的「关于」，请换一个", p.File)
+	}
 	if len(next.Posts) == 0 && len(a.Current().Posts) > 0 {
 		return errEmpty
 	}
@@ -338,6 +347,9 @@ func (a *Service) Update(expected string) error {
 	}
 	previous := filepath.Base(a.Current().Root)
 	a.current.Store(next)
+	if a.Published != nil {
+		a.Published()
+	}
 	// Keep the previous tree for requests still reading it.
 	entries, _ := os.ReadDir(site)
 	for _, e := range entries {
@@ -402,7 +414,7 @@ func (a *Service) Reload(w http.ResponseWriter, r *http.Request) {
 		httpx.Reply(w, 409, err.Error())
 		return
 	}
-	httpx.Reply(w, 200, httpx.Object{"revision": a.Current().Revision, "count": len(a.Current().Posts)})
+	httpx.Reply(w, 200, httpx.Object{"revision": a.Current().Revision, "count": len(a.Current().Posts), "ignored": a.Current().Ignored})
 }
 
 // hooked records a correctly signed delivery so the admin can show that

@@ -67,7 +67,6 @@ func (a *Service) List(slug string, admin bool, limit, offset int) []Comment {
 	httpx.Check(e)
 	defer rows.Close()
 	var out []Comment
-	idx := a.Content.Current()
 	for rows.Next() {
 		var c Comment
 		var parentOwner bool
@@ -75,7 +74,7 @@ func (a *Service) List(slug string, admin bool, limit, offset int) []Comment {
 		if c.Parent != 0 {
 			c.ParentName = signature(c.ParentName, parentOwner, publicName)
 		}
-		p := idx.BySlug[c.Slug]
+		p := a.Content.Find(c.Slug)
 		if p != nil {
 			c.ArticleTitle = p.Title
 		}
@@ -145,7 +144,7 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 			httpx.Fail(w, 400)
 			return
 		}
-		p := a.Content.Current().BySlug[req.Slug]
+		p := a.Content.Find(req.Slug)
 		if p == nil {
 			httpx.Fail(w, 404)
 			return
@@ -167,13 +166,13 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 	rows, e := a.DB.Query("SELECT id,slug,parent,author,site,body,status,owner,created"+where+" ORDER BY id DESC LIMIT ? OFFSET ?", append(args, size, (page-1)*size)...)
 	httpx.Check(e)
 	defer rows.Close()
-	idx, name := a.Content.Current(), a.ownerName()
+	name := a.ownerName()
 	items := []entry{}
 	for rows.Next() {
 		var c entry
 		httpx.Check(rows.Scan(&c.ID, &c.Slug, &c.Parent, &c.Author, &c.Site, &c.Body, &c.Status, &c.Owner, &c.Created))
 		c.Author = signature(c.Author, c.Owner, name)
-		if p := idx.BySlug[c.Slug]; p != nil {
+		if p := a.Content.Find(c.Slug); p != nil {
 			c.Title = p.Title
 		}
 		items = append(items, c)
@@ -183,7 +182,7 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *Service) Submit(w http.ResponseWriter, r *http.Request) {
-	p := a.Content.Current().BySlug[chi.URLParam(r, "slug")]
+	p := a.Content.Find(chi.URLParam(r, "slug"))
 	if !a.Auth.Origin(r) || !a.Content.Allowed(r, p) {
 		httpx.Fail(w, 403)
 		return

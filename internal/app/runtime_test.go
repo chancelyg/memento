@@ -418,7 +418,7 @@ func TestSettingsCards(t *testing.T) {
 		t.Fatalf("%+v", cfg)
 	}
 	admin := c.expect("GET", "/admin", "", 200)
-	for _, want := range []string{`id="panel-review"`, `id="panel-navigation"`, "https://blog.example/hooks/github", "访问统计", `id="deploy-key"`, `<option value="15" selected>15 天</option>`} {
+	for _, want := range []string{`id="panel-review"`, `id="navigation"`, "https://blog.example/hooks/github", "访问统计", `id="deploy-key"`, `<option value="15" selected>15 天</option>`} {
 		if !strings.Contains(admin, want) {
 			t.Fatal("admin lacks", want)
 		}
