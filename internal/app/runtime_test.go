@@ -418,13 +418,20 @@ func TestSettingsCards(t *testing.T) {
 		t.Fatalf("%+v", cfg)
 	}
 	admin := c.expect("GET", "/admin", "", 200)
-	for _, want := range []string{`id="panel-review"`, `id="navigation"`, "https://blog.example/hooks/github", "访问统计", `id="deploy-key"`, `<option value="15" selected>15 天</option>`} {
+	for _, want := range []string{`id="panel-review"`, `id="panel-navigation"`, "https://blog.example/hooks/github", "访问统计", `id="deploy-key"`, `<option value="15" selected>15 天</option>`} {
 		if !strings.Contains(admin, want) {
 			t.Fatal("admin lacks", want)
 		}
 	}
-	profile := c.expect("GET", "/profile", "", 200)
-	if strings.Contains(admin, `href="/diary" aria-controls`) || !strings.Contains(admin, `id="panel-login"`) || !strings.Contains(admin, `value="30"`) || strings.Contains(profile, "account-password") || strings.Contains(profile, `name="ttl"`) {
+	_, articles, _ := strings.Cut(admin, `<section id="panel-publish"`)
+	articles, _, _ = strings.Cut(articles, `<section id="panel-`)
+	if !strings.Contains(articles, `name="permit_days"`) || strings.Count(admin, `name="permit_days"`) != 1 {
+		t.Fatal("reading permit is not an article setting")
+	}
+	if loc := c.send("GET", "/profile", "", "", "").Header().Get("Location"); loc != "/admin#site" {
+		t.Fatal("old profile address", loc)
+	}
+	if strings.Contains(admin, `href="/diary" aria-controls`) || !strings.Contains(admin, `id="panel-login"`) || !strings.Contains(admin, `value="30"`) || !strings.Contains(admin, `name="nickname"`) {
 		t.Fatal("settings placement")
 	}
 }

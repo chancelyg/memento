@@ -31,13 +31,17 @@ func TestAccountMenu(t *testing.T) {
 	const badge = `<span class="badge" data-pending>1</span>`
 	page = c.expect("GET", "/", "", 200)
 	nav := navigation(page)
-	if strings.Contains(nav, "/diary") || !strings.Contains(nav, `href="/posts"`) || strings.Index(nav, "长文") > strings.Index(nav, "首页") || strings.Contains(nav, "短文") {
+	if strings.Count(nav, `href="/diary"`) != 1 || strings.Index(nav, "首页") > strings.Index(nav, "日记") || !strings.Contains(nav, `href="/posts"`) || strings.Index(nav, "长文") > strings.Index(nav, "首页") || strings.Contains(nav, "短文") {
 		t.Fatal("stored navigation", nav)
 	}
-	for _, want := range []string{"hi admin</span>" + badge, "留言审查" + badge, `href="/diary"`, `href="/profile"`} {
+	for _, want := range []string{"hi admin</span>" + badge, "留言审查" + badge, `href="/admin#navigation"`} {
 		if !strings.Contains(page, want) {
 			t.Fatal("menu lacks", want)
 		}
+	}
+	// The diary is only in the navigation, the profile only in the site settings.
+	if strings.Count(page, `href="/diary"`) != 1 || strings.Contains(page, `href="/profile"`) {
+		t.Fatal("menu lists pages")
 	}
 	admin := c.expect("GET", "/admin", "", 200)
 	if strings.Contains(admin, `data-key="diary"`) {

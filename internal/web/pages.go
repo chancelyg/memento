@@ -42,7 +42,21 @@ func (a *Server) commentPage(v *view, r *http.Request, slug string) {
 	if page < 1 || page > 1000000 {
 		page = 1
 	}
-	rows := a.Comments.List(slug, slug == "", size+1, (page-1)*size)
+	status := ""
+	if slug == "" {
+		statuses := []string{"", "approved", "rejected", "pending"}
+		if status = r.URL.Query().Get("status"); !slices.Contains(statuses, status) {
+			status = ""
+		}
+		q := r.URL.Query()
+		q.Set("status", status)
+		q.Del("comments")
+		v.CommentFilters = links(q, "status", statuses, map[string]string{"approved": "已通过", "rejected": "已标记为垃圾", "pending": "待审核"})
+		for i := range v.CommentFilters {
+			v.CommentFilters[i].URL += "#review"
+		}
+	}
+	rows := a.Comments.List(slug, status, slug == "", size+1, (page-1)*size)
 	v.Comments = rows[:min(len(rows), size)]
 	if slug != "" {
 		// A reply may reference a different page. Rank only approved comments in this thread.
@@ -72,7 +86,7 @@ func (a *Server) commentPage(v *view, r *http.Request, slug string) {
 	}
 }
 
-var labels = map[string]string{"posts": "长文", "notes": "短文", "refs": "参考", "about": "关于", "archive": "归档", "login": "登录", "profile": "账户设置", "diary": "我的日记", "admin": "后台管理", "search": "搜索", "favorites": "收藏", "phrases": "片语", "home": "首页"}
+var labels = map[string]string{"posts": "长文", "notes": "短文", "refs": "参考", "about": "关于", "archive": "归档", "login": "登录", "diary": "日记", "admin": "后台管理", "search": "搜索", "favorites": "收藏", "phrases": "片语", "home": "首页"}
 
 type link struct {
 	Title, URL string
@@ -83,7 +97,7 @@ type view struct {
 	Columns                                                                                []*content.Article
 	BannerVersion                                                                          string
 	Ignored                                                                                []string
-	CommentLinks                                                                           []link
+	CommentLinks, CommentFilters                                                           []link
 	Years                                                                                  []string
 	Today                                                                                  string
 	Site                                                                                   setting.Site
@@ -107,41 +121,32 @@ type view struct {
 	NavItems                                                                               []navItem
 }
 
-// ownerGroup is one group of the owner's entries, by what they are for. The
-// account menu lists them all, the administration page only its own panels.
+// ownerGroup is one group of the administration's panels, by what they are
+// for. The account menu and the page itself list the same ones.
 type ownerGroup struct {
 	Title   string
 	Entries []ownerEntry
 }
 
-// ownerEntry is a panel at /admin#Panel, in the element panel-Panel, or, with
-// no Panel, the page at Path.
-type ownerEntry struct{ Title, Panel, Path string }
-
-func (e ownerEntry) URL() string {
-	if e.Panel == "" {
-		return e.Path
-	}
-	return "/admin#" + e.Panel
-}
+// ownerEntry is a panel at /admin#Panel, in the element panel-Panel.
+type ownerEntry struct{ Title, Panel string }
 
 var ownerGroups = []ownerGroup{
 	{"网站配置", []ownerEntry{
 		{Title: "基本设置", Panel: "site"},
 		{Title: "外观配置", Panel: "appearance"},
+		{Title: "导航设置", Panel: "navigation"},
 		{Title: "访问统计", Panel: "analytics"},
 	}},
 	{"内容管理", []ownerEntry{
 		{Title: "留言审查", Panel: "review"},
 		{Title: "收藏内容", Panel: "favorites"},
-		{Title: "博客内容", Panel: "publish"},
+		{Title: "文章设置", Panel: "publish"},
 		{Title: "关于博客", Panel: "about"},
-		{Title: "我的日记", Path: "/diary"},
 	}},
 	{"账户管理", []ownerEntry{
 		{Title: "登录安全", Panel: "login"},
 		{Title: "API-KEY", Panel: "keys"},
-		{Title: "账户设置", Path: "/profile"},
 	}},
 	{"帮助", []ownerEntry{
 		{Title: "写作指南", Panel: "help"},
@@ -288,6 +293,9 @@ func (a *Server) Page(w http.ResponseWriter, r *http.Request) {
 		}
 		v.Nav = append(v.Nav, link{title, dest, route == dest})
 	}
+	if v.Owner {
+		v.Nav = append(v.Nav, link{labels["diary"], "/diary", id == "diary"})
+	}
 	switch {
 	case id == "login":
 		if v.CSRF != "" {
@@ -302,6 +310,11 @@ func (a *Server) Page(w http.ResponseWriter, r *http.Request) {
 		}
 		if v.MustChange && id != "admin" {
 			http.Redirect(w, r, "/admin", 303)
+			return
+		}
+		if id == "profile" {
+			// Its settings moved to the administration; old links still work.
+			http.Redirect(w, r, "/admin#site", 303)
 			return
 		}
 		v.Private = true
@@ -449,7 +462,7 @@ func (a *Server) Page(w http.ResponseWriter, r *http.Request) {
 			v.Panorama = v.BannerVersion != ""
 			v.Favorites, _ = a.Favorites.List("", "", 1, 6)
 			v.Phrases, _ = a.Phrases.List(v.Owner, "", 1, 3)
-			v.Comments = a.Comments.List("", false, -1, 0)
+			v.Comments = a.Comments.List("", "", false, -1, 0)
 			// Recently written: long and short posts, columns and references,
 			// by when their files last changed.
 			sort.SliceStable(v.Articles, func(i, j int) bool { return v.Articles[i].Modified.After(v.Articles[j].Modified) })

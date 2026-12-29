@@ -223,7 +223,7 @@ func TestSessionsAndDiary(t *testing.T) {
 	c.expect("POST", "/session", httpx.Marshal(httpx.Object{"challenge": c.challenge(), "code": code}), 401)
 	c.expect("GET", "/api/diaries", "", 401)
 	c.expect("POST", "/api/diaries", payload, 405)
-	for _, p := range []string{"/diary", "/profile", "/admin", "/session"} {
+	for _, p := range []string{"/diary", "/admin", "/session"} {
 		c.expect("GET", p, "", 200)
 	}
 	csrf := c.csrf

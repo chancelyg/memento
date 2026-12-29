@@ -119,14 +119,14 @@ func TestCommentAPI(t *testing.T) {
 	if !strings.Contains(c.expect("GET", "/p/posts", "", 200), "thanks") {
 		t.Fatal("reply not public")
 	}
-	// Withdrawn comments wait again; discarded ones are no longer listed.
+	// Withdrawn comments wait again; spam is not listed here.
 	call("PUT", path+"/1", `{"status":"pending"}`, 200)
 	if list("?status=pending").Data.Total != 1 {
 		t.Fatal("not withdrawn")
 	}
 	call("PUT", path+"/1", `{"status":"rejected"}`, 200)
 	if list("").Data.Total != 2 || list("?status=approved").Data.Total != 2 {
-		t.Fatal("discarded comment listed")
+		t.Fatal("spam listed")
 	}
 	call("GET", path+"?status=rejected", "", 400)
 	call("GET", path+"?page=0", "", 400)

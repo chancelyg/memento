@@ -101,14 +101,8 @@ $('#theme').onclick = () => {
   const dark = document.documentElement.classList.toggle('dark');
   try { localStorage.setItem('memento.theme', dark ? 'dark' : 'light'); } catch {}
 };
-function menu(open) {
-  $('#nav').toggleAttribute('data-open', open);
-  $('#menu').setAttribute('aria-expanded', String(open));
-}
-$('#menu').onclick = () => menu(!$('#nav').hasAttribute('data-open'));
 $('#find').onclick = () => { $('#search').showModal(); $('#search input').focus(); };
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') menu(false);
   if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); $('#find').click(); }
 });
 // pending refreshes every count of comments to moderate. Pages arrive with the
@@ -549,8 +543,8 @@ submit('[data-settings]', async (form, data) => {
 });
 // Analytics: say at once when the policy would block the script. The server
 // checks again on saving.
-if ($('#analytics')) {
-  const { beacon, csp } = $('#analytics').elements;
+if ($('#analytics-form')) {
+  const { beacon, csp } = $('#analytics-form').elements;
   const check = () => {
     let src = beacon.value.trim(), external = false;
     if (src.startsWith('<')) src = new DOMParser().parseFromString(src, 'text/html').querySelector('script')?.getAttribute('src') || '';
@@ -572,17 +566,17 @@ if ($('#icon-delete')) $('#icon-delete').onclick = () => act(async () => {
   reload();
 });
 // Navigation: switches choose the entries, the arrows their order.
-if ($('#navigation')) {
-  const editor = $('#navigation .nav-editor');
+if ($('#navigation-form')) {
+  const editor = $('#navigation-form .nav-editor');
   const ends = () => {
-    const rows = all('#navigation [data-key]');
+    const rows = all('#navigation-form [data-key]');
     rows.forEach((row, i) => {
       row.querySelector('[data-move="-1"]').disabled = i === 0;
       row.querySelector('[data-move="1"]').disabled = i === rows.length - 1;
     });
   };
   ends();
-  for (const el of all('#navigation [data-move]')) el.onclick = () => {
+  for (const el of all('#navigation-form [data-move]')) el.onclick = () => {
     const row = el.closest('[data-key]');
     const target = el.dataset.move === '-1' ? row.previousElementSibling : row.nextElementSibling;
     if (!target) return;
@@ -591,8 +585,8 @@ if ($('#navigation')) {
     ends();
     (el.disabled ? el.parentElement.querySelector('button:not(:disabled)') : el).focus();
   };
-  submit('#navigation', async form => {
-    const keys = all('#navigation [data-key]').filter(row => row.querySelector('input').checked).map(row => row.dataset.key);
+  submit('#navigation-form', async form => {
+    const keys = all('#navigation-form [data-key]').filter(row => row.querySelector('input').checked).map(row => row.dataset.key);
     // An empty value would bring the default navigation back.
     if (!keys.length) throw Error('至少保留一项。');
     await request('/private/settings/site', 'PUT', { navigation: keys.join(' ') });
@@ -611,6 +605,21 @@ submit('#refresh', async form => {
     reload();
   } finally { clearInterval(timer); }
 });
+// Notes open on hover as well; the button itself serves touch and keyboard.
+for (const el of all('[popovertarget]')) {
+  const note = document.getElementById(el.getAttribute('popovertarget'));
+  let timer;
+  for (const part of [el, note]) {
+    part.addEventListener('pointerenter', e => {
+      if (e.pointerType !== 'mouse') return;
+      clearTimeout(timer);
+      if (!note.matches(':popover-open')) note.showPopover({ source: el });
+    });
+    part.addEventListener('pointerleave', e => {
+      if (e.pointerType === 'mouse') timer = setTimeout(() => note.hidePopover(), 200);
+    });
+  }
+}
 async function act(action, el = document.activeElement) {
   const done = busy(el instanceof HTMLButtonElement ? el : null);
   try { await action(); } catch (e) { alert(e.message); } finally { done(); }
@@ -636,7 +645,7 @@ if ($('#tabs')) {
       const data = await pending();
       if (seen !== undefined && data.latest_id > seen && enabled && 'Notification' in window && Notification.permission === 'granted') {
         const message = new Notification('有新留言待审核', { tag: 'memento-review' });
-        message.onclick = () => { window.focus(); location.hash = 'review'; reload(); };
+        message.onclick = () => { window.focus(); history.replaceState(null, '', '/admin#review'); reload(); };
       }
       seen = data.latest_id;
     } catch {}
@@ -645,7 +654,7 @@ if ($('#tabs')) {
   window.addEventListener('focus', watch);
   function tabs() {
     // Addresses from before the redesign still land on their settings.
-    const moved = { '#manage': '#favorites', '#settings': '#site', '#runtime': '#publish', '#content': '#publish', '#navigation': '#appearance' };
+    const moved = { '#manage': '#favorites', '#settings': '#site', '#runtime': '#publish', '#content': '#publish' };
     const hash = moved[location.hash] || location.hash;
     const active = all('#tabs a').find(el => el.hash === hash) || $('#tabs a[href="#review"]');
     for (const link of all('#tabs a')) {
@@ -654,16 +663,15 @@ if ($('#tabs')) {
       if (link === active) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     }
-    // On narrow screens the list scrolls sideways; keep the current entry in view.
-    active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if ($('.pager')) $('.pager').hidden = active.hash !== '#favorites';
     for (const link of all('.pager a')) link.hash = 'favorites';
   }
   tabs();
   window.addEventListener('hashchange', tabs);
   for (const el of all('[data-status]')) el.onclick = () => act(async () => {
-    if (el.dataset.status === 'rejected' && !confirm('丢弃这条留言？丢弃后不再出现在列表里。')) return;
-    await request('/private/comments/' + el.parentElement.dataset.comment, 'POST', { status: el.dataset.status });
+    // Pressing the current choice again takes it back.
+    const status = el.getAttribute('aria-pressed') === 'true' ? 'pending' : el.dataset.status;
+    await request('/private/comments/' + el.parentElement.dataset.comment, 'POST', { status });
     reload();
   });
   const form = $('#favorite');

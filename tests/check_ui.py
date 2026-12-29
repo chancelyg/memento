@@ -8,7 +8,7 @@ COMPONENTS = set("badge card card-action calendar date-picker dropdown-menu popo
 LAYOUT = set(
     "quotation shelves symbol remark uninterrupted floating-index "
     "panorama vacant conversation excerpt paired writing disclosure "
-    "masthead brand tools menu-toggle navigation wrap heading intro entries posters "
+    "masthead brand tools navigation wrap heading intro entries posters "
     "narrow compact reading prose contents work comments stack date-fields "
     "journal row-actions profile-pair action-strip footer pager related stream "
     "reference-list facts timeline modes interval months query-bar snippet keyword literal "

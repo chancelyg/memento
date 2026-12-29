@@ -54,16 +54,17 @@ func signature(author string, owner bool, ownerName string) string {
 }
 
 // List returns comments newest first. With an empty slug it lists every
-// article; the public digest stops at the first three on public articles, and
-// rows are read lazily, so it never scans the whole table. Reply ranks are
-// only needed inside one article's thread.
-func (a *Service) List(slug string, admin bool, limit, offset int) []Comment {
+// article. The administration sees every status, spam included. The public
+// digest stops at the first three on public articles, and rows are read
+// lazily, so it never scans the whole table. Reply ranks are only needed
+// inside one article's thread. A status narrows the administration's list.
+func (a *Service) List(slug, status string, admin bool, limit, offset int) []Comment {
 	publicName := a.ownerName()
 	rows, e := a.DB.Query(`SELECT c.id,c.slug,coalesce(p.id,0),c.author,c.body,c.status,c.owner,c.created,c.site,c.email,
  coalesce(p.author,''),coalesce(p.owner,0),coalesce(substr(p.body,1,110),''),
  CASE WHEN p.id IS NULL OR ?='' THEN 0 ELSE (SELECT count(*) FROM comments newer WHERE newer.slug=c.slug AND newer.status='approved' AND newer.id>p.id) END
  FROM comments c LEFT JOIN comments p ON p.id=c.parent AND p.slug=c.slug AND p.status='approved'
- WHERE (?='' OR c.slug=?) AND (? AND c.status!='rejected' OR c.status='approved') ORDER BY c.id DESC LIMIT ? OFFSET ?`, slug, slug, slug, admin, limit, offset)
+ WHERE (?='' OR c.slug=?) AND (?='' OR c.status=?) AND (? OR c.status='approved') ORDER BY c.id DESC LIMIT ? OFFSET ?`, slug, slug, slug, status, status, admin, limit, offset)
 	httpx.Check(e)
 	defer rows.Close()
 	var out []Comment
@@ -129,8 +130,8 @@ type entry struct {
 	Created string `json:"created_at"`
 }
 
-// Handle lists comments for moderation and posts the owner's comments. Like
-// the administration, it never lists discarded ones.
+// Handle lists comments for moderation and posts the owner's comments. Unlike
+// the administration, it leaves out those marked as spam.
 func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 	if !a.Auth.Authorize(w, r) {
 		return

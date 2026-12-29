@@ -64,7 +64,7 @@ func TestAnalyticsScript(t *testing.T) {
 		}
 	}
 	c.cookie = cookie
-	for _, path := range []string{"/", "/p/posts", "/p/locked", "/diary", "/profile"} {
+	for _, path := range []string{"/", "/p/posts", "/p/locked", "/diary"} {
 		if on, csp := visit(path); on || csp != strict {
 			t.Fatal("owner's visit", path)
 		}

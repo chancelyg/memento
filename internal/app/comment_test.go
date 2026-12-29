@@ -53,6 +53,46 @@ func TestCommentContact(t *testing.T) {
 	}
 }
 
+// Every comment can be approved or marked as spam. A pending one lights up
+// neither button, and the list can be narrowed to one status.
+func TestCommentStatuses(t *testing.T) {
+	c := setup(t)
+	c.content()
+	c.expect("POST", "/p/posts/comments", `{"author":"guest","body":"hello"}`, 201)
+	c.login()
+	session := c.cookie
+	for _, status := range []string{"rejected", "approved", "rejected", "pending"} {
+		c.cookie = session
+		c.expect("POST", "/private/comments/1", `{"status":"`+status+`"}`, 200)
+		admin := c.expect("GET", "/admin", "", 200)
+		for _, v := range []string{"approved", "rejected"} {
+			button := `data-status="` + v + `" data-variant="outline" aria-pressed="false"`
+			if v == status {
+				button = `data-status="` + v + `" aria-pressed="true"`
+			}
+			if !strings.Contains(admin, button) {
+				t.Fatalf("%s: button %s", status, v)
+			}
+		}
+		if strings.Contains(admin, `data-status="pending"`) {
+			t.Fatal("pending is not a choice")
+		}
+		for _, v := range []string{"", "approved", "rejected", "pending", "unknown"} {
+			listed := strings.Contains(c.expect("GET", "/admin?status="+v, "", 200), `data-comment="1"`)
+			if listed != (v == "" || v == "unknown" || v == status) {
+				t.Fatalf("%s: listed under %q: %v", status, v, listed)
+			}
+		}
+		if strings.Contains(admin, "<s>hello</s>") != (status == "rejected") {
+			t.Fatal(status, "strikethrough")
+		}
+		c.cookie = nil
+		if strings.Contains(c.expect("GET", "/p/posts", "", 200), "hello") != (status == "approved") {
+			t.Fatal(status, "public page")
+		}
+	}
+}
+
 func TestCommentLimits(t *testing.T) {
 	c := setup(t)
 	c.content()

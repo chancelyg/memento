@@ -39,7 +39,7 @@ func TestPreview(t *testing.T) {
 		_, err = c.a.DB.Exec("INSERT INTO phrases(body,source,private,created_at,updated_at) VALUES(?,?,?,?,?)", p.body, p.source, p.private, p.created, p.created)
 		httpx.Check(err)
 	}
-	_, err = c.a.DB.Exec("INSERT INTO comments(slug,author,body,status,owner,created) VALUES('posts','访客','写得很清楚。','pending',0,'2026-06-12'),('posts','路人','请问有后续吗？','pending',0,'2026-06-13')")
+	_, err = c.a.DB.Exec("INSERT INTO comments(slug,author,body,status,owner,created) VALUES('posts','访客','写得很清楚。','pending',0,'2026-06-12'),('posts','路人','请问有后续吗？','pending',0,'2026-06-13'),('posts','推广','低价代发，加好友详聊。','rejected',0,'2026-06-14'),('posts','群发',?,'rejected',0,'2026-06-15')", strings.Repeat("批量推广内容。", 30))
 	httpx.Check(err)
 	t.Fatal(http.ListenAndServe("127.0.0.1:28467", c.h))
 }
