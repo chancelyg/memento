@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/base64"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -75,14 +76,19 @@ func download(ctx context.Context, raw string) []byte {
 	return b
 }
 
-func imageInput(ctx context.Context, m httpx.Object, required bool) ([]byte, bool) {
+// imageInput reads the poster of a request, nil when it brings none. Its
+// error tells the owner why a poster is refused.
+func imageInput(ctx context.Context, m httpx.Object, required bool) ([]byte, error) {
 	raw, has := m["image_base64"]
 	link, remote := m["image_url"]
 	if !has && !remote {
-		return nil, !required
+		if required {
+			return nil, errors.New("缺少海报，请提供 image_base64 或 image_url")
+		}
+		return nil, nil
 	}
 	if has && remote {
-		return nil, false
+		return nil, errors.New("image_base64 和 image_url 只能提供一个")
 	}
 	var b []byte
 	if has {
@@ -93,13 +99,15 @@ func imageInput(ctx context.Context, m httpx.Object, required bool) ([]byte, boo
 		var e error
 		b, e = base64.StdEncoding.DecodeString(strings.TrimSpace(s))
 		if e != nil {
-			return nil, false
+			return nil, errors.New("image_base64 不是有效的 Base64")
 		}
 	} else {
 		s, _ := link.(string)
-		b = download(ctx, s)
+		if b = download(ctx, s); b == nil {
+			return nil, errors.New("无法下载 image_url：须为公网图片地址，不能跳转，最大 10 MiB")
+		}
 	}
-	return b, media.Raster(b) != ""
+	return b, media.Check(b)
 }
 
 func (a *Service) Upload(w http.ResponseWriter, r *http.Request) {
@@ -110,13 +118,13 @@ func (a *Service) Upload(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
 		parts, e := r.MultipartReader()
 		if e != nil {
-			httpx.Fail(w, 400)
+			httpx.Reply(w, 400, "multipart 请求无法解析")
 			return
 		}
 		for {
 			part, e := parts.NextPart()
 			if e != nil {
-				httpx.Fail(w, 400)
+				httpx.Reply(w, 400, "multipart 请求缺少 image 字段")
 				return
 			}
 			if part.FormName() == "image" {
@@ -126,12 +134,15 @@ func (a *Service) Upload(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	data, e := io.ReadAll(io.LimitReader(reader, media.MaxImage+1))
-	mime := media.Raster(data)
-	if e != nil || mime == "" {
-		httpx.Fail(w, 400)
+	if e != nil {
+		httpx.Reply(w, 400, "图片没有传完，请重试")
 		return
 	}
-	v, e := scanFavorite(a.DB.QueryRow("UPDATE favorites SET image=?,image_mime=?,updated_at=? WHERE id=? RETURNING "+favFields, data, mime, database.Stamp(), httpx.ID(r)))
+	if e = media.Check(data); e != nil {
+		httpx.Reply(w, 400, e.Error())
+		return
+	}
+	v, e := scanFavorite(a.DB.QueryRow("UPDATE favorites SET image=?,image_mime=?,updated_at=? WHERE id=? RETURNING "+favFields, data, media.Raster(data), database.Stamp(), httpx.ID(r)))
 	if e == sql.ErrNoRows {
 		httpx.Fail(w, 404)
 		return

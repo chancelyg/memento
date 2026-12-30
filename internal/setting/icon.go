@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"image"
 	"image/png"
 	"io"
 	"net/http"
@@ -50,17 +49,12 @@ func (a *Service) Icon(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPut {
 		raw, err := io.ReadAll(r.Body)
 		if err != nil || len(raw) > media.MaxImage {
-			httpx.Fail(w, 413)
+			httpx.Reply(w, 413, media.ErrLarge.Error())
 			return
 		}
-		cfg, format, err := image.DecodeConfig(bytes.NewReader(raw))
-		if err != nil || (format != "jpeg" && format != "png") || cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > 20000000 {
-			httpx.Reply(w, 400, "请选择 PNG 或 JPEG 图片")
-			return
-		}
-		pic, _, err := image.Decode(bytes.NewReader(raw))
+		pic, _, err := media.Decode(raw)
 		if err != nil {
-			httpx.Reply(w, 400, "请选择 PNG 或 JPEG 图片")
+			httpx.Reply(w, 400, err.Error())
 			return
 		}
 		var buf bytes.Buffer

@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "internal/web/static"
-COMPONENTS = set("badge card card-action calendar date-picker dropdown-menu popover select btn dialog field fieldset input input-group item-group table table-container textarea".split())
+COMPONENTS = set("alert badge card card-action calendar date-picker dropdown-menu popover select btn dialog field fieldset input input-group item-group table table-container textarea".split())
 LAYOUT = set(
     "quotation shelves symbol remark uninterrupted floating-index "
     "panorama vacant conversation excerpt paired writing disclosure "
@@ -13,7 +13,7 @@ LAYOUT = set(
     "journal row-actions profile-pair action-strip footer pager related stream "
     "reference-list facts timeline modes interval months query-bar snippet keyword literal "
     "viewer dateline composer lock folio phrase jotter attribution clippings "
-    "account settings console console-body console-nav console-panels enrol glyph nav-editor greeting overview directory admin-list inline-action help-text connected spinner steps".split()
+    "account settings console console-body console-nav console-panels enrol glyph jacket nav-editor greeting overview directory admin-list inline-action help-text connected spinner steps".split()
 )
 CLASSES = COMPONENTS | LAYOUT | {"scrollbar", "scrollbar-thin"}
 BASECOAT = "vendor/basecoat-1.4.6/basecoat-nova.cdn.min.css"

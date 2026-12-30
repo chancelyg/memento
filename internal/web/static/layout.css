@@ -263,6 +263,7 @@ html:has(.viewer[open]) { overflow: hidden; }
 .console-panels { min-width: 0; max-width: 44rem; }
 .enrol { display: flex; align-items: center; gap: 1.25rem; }
 .glyph { flex: none; width: 4rem; height: 4rem; border: 1px solid var(--border); border-radius: .75rem; background: var(--muted); object-fit: cover; }
+.jacket { flex: none; width: 4rem; aspect-ratio: 2 / 3; border: 1px solid var(--border); border-radius: .375rem; background: var(--muted); object-fit: cover; }
 .nav-editor > .paired { padding-block: .4rem; border-bottom: 1px solid var(--border); }
 .nav-editor > .paired:last-child { border-bottom: 0; }
 

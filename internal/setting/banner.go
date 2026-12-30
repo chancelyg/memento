@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"fmt"
-	"image"
 	"image/jpeg"
 	"image/png"
 	"io"
@@ -58,28 +57,24 @@ func (a *Service) Banner(w http.ResponseWriter, r *http.Request) {
 	}
 	raw, err := io.ReadAll(r.Body)
 	if err != nil || len(raw) > media.MaxImage {
-		httpx.Fail(w, 413)
+		httpx.Reply(w, 413, media.ErrLarge.Error())
 		return
 	}
-	Config, format, err := image.DecodeConfig(bytes.NewReader(raw))
-	if err != nil || (format != "jpeg" && format != "png") || Config.Width <= 0 || Config.Height <= 0 || int64(Config.Width)*int64(Config.Height) > 20000000 {
-		httpx.Fail(w, 400)
+	pic, format, err := media.Decode(raw)
+	if err != nil {
+		httpx.Reply(w, 400, err.Error())
 		return
 	}
 	// Re-encode locally: never serve EXIF, embedded GPS or trailing data.
-	pic, _, err := image.Decode(bytes.NewReader(raw))
-	if err != nil {
-		httpx.Fail(w, 400)
-		return
-	}
 	var buf bytes.Buffer
 	if format == "png" {
 		err = png.Encode(&buf, pic)
 	} else {
 		err = jpeg.Encode(&buf, pic, &jpeg.Options{Quality: 90})
 	}
-	if err != nil || buf.Len() > media.MaxImage {
-		httpx.Fail(w, 400)
+	httpx.Check(err)
+	if buf.Len() > media.MaxImage {
+		httpx.Reply(w, 400, "图片重新编码后超过 10 MiB")
 		return
 	}
 	rev := fmt.Sprintf("%x", sha256.Sum256(buf.Bytes()))
