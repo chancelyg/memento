@@ -113,7 +113,7 @@ type view struct {
 	Favorites                                                                              []httpx.Object
 	Favorite                                                                               httpx.Object
 	Phrases                                                                                []phrase.Phrase
-	Owner, Locked, Private, Panorama, MustChange, TOTP                                     bool
+	Owner, Locked, Private, Panorama, MustChange, TOTP, LargeCard                          bool
 	Total, Count, Pending                                                                  int
 	Runtime                                                                                runtime
 	Keys                                                                                   []apiKey
@@ -546,38 +546,81 @@ func (a *Server) track(v *view, w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+const rssLimit = 30
+
 func (a *Server) Feed(w http.ResponseWriter, r *http.Request) {
 	base := a.Auth.Base(r)
+	var buf bytes.Buffer
+	contentType := "application/xml; charset=utf-8"
 	if r.URL.Path == "/robots.txt" {
-		fmt.Fprintf(w, "User-agent: *\nDisallow: /private/\nDisallow: /admin\nSitemap: %s/sitemap.xml\n", base)
-		return
-	}
-	esc := func(s string) string { var b bytes.Buffer; xml.EscapeText(&b, []byte(s)); return b.String() }
-	rss := r.URL.Path == "/rss.xml"
-	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
-	fmt.Fprint(w, xml.Header)
-	if rss {
-		fmt.Fprintf(w, "<rss version=\"2.0\"><channel><title>%s</title><link>%s/</link><description>%s</description>", esc(a.Settings.Site().Name), base, esc(a.Settings.Site().Slogan))
+		contentType = "text/plain; charset=utf-8"
+		fmt.Fprintf(&buf, "User-agent: *\nDisallow: /private/\nDisallow: /admin\nSitemap: %s/sitemap.xml\n", base)
 	} else {
-		fmt.Fprint(w, `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`)
-		fmt.Fprintf(w, "<url><loc>%s/</loc></url>", esc(base))
-	}
-	posts := a.Content.Current().Posts
-	if about := a.Content.About(); about != nil && !rss {
-		posts = append([]*content.Article{about}, posts...)
-	}
-	for _, p := range posts {
-		link := esc(base + p.URL())
+		esc := func(s string) string { var b bytes.Buffer; xml.EscapeText(&b, []byte(s)); return b.String() }
+		rss := r.URL.Path == "/rss.xml"
+		fmt.Fprint(&buf, xml.Header)
 		if rss {
-			t, _ := time.Parse(time.DateOnly, p.Date)
-			fmt.Fprintf(w, "<item><title>%s</title><link>%s</link><guid>%s</guid><pubDate>%s</pubDate><description>%s</description></item>", esc(p.Title), link, link, t.Format(time.RFC1123Z), esc(p.Summary))
+			site := a.Settings.Site()
+			zone := a.Config.Zone()
+			var items []*content.Article
+			var latest string
+			for _, p := range a.Content.Current().Posts {
+				if p.Kind != "posts" && p.Kind != "notes" {
+					continue
+				}
+				items = append(items, p)
+				if rev := p.Revised(); rev > latest {
+					latest = rev
+				}
+				if len(items) == rssLimit {
+					break
+				}
+			}
+			fmt.Fprintf(&buf, `<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>%s</title><link>%s/</link><atom:link href="%s/rss.xml" rel="self" type="application/rss+xml"/><description>%s</description>`, esc(site.Name), esc(base), esc(base), esc(site.Slogan))
+			if latest != "" {
+				if t, err := time.ParseInLocation(time.DateOnly, latest, zone); err == nil {
+					fmt.Fprintf(&buf, "<lastBuildDate>%s</lastBuildDate>", t.Format(time.RFC1123Z))
+				}
+			}
+			for _, p := range items {
+				link := esc(base + p.URL())
+				t, _ := time.ParseInLocation(time.DateOnly, p.Date, zone)
+				fmt.Fprintf(&buf, `<item><title>%s</title><link>%s</link><guid isPermaLink="true">%s</guid><pubDate>%s</pubDate>`, esc(p.Title), link, link, t.Format(time.RFC1123Z))
+				kind := labels[p.Kind]
+				if kind != "" {
+					fmt.Fprintf(&buf, "<category>%s</category>", esc(kind))
+				}
+				for _, cat := range p.Categories {
+					if cat != "" && cat != kind {
+						fmt.Fprintf(&buf, "<category>%s</category>", esc(cat))
+					}
+				}
+				fmt.Fprintf(&buf, "<description>%s</description></item>", esc(p.Summary))
+			}
+			fmt.Fprint(&buf, "</channel></rss>")
 		} else {
-			fmt.Fprintf(w, "<url><loc>%s</loc><lastmod>%s</lastmod></url>", link, esc(p.Revised()))
+			fmt.Fprint(&buf, `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`)
+			fmt.Fprintf(&buf, "<url><loc>%s/</loc></url>", esc(base))
+			posts := a.Content.Current().Posts
+			if about := a.Content.About(); about != nil {
+				posts = append([]*content.Article{about}, posts...)
+			}
+			for _, p := range posts {
+				fmt.Fprintf(&buf, "<url><loc>%s</loc><lastmod>%s</lastmod></url>", esc(base+p.URL()), esc(p.Revised()))
+			}
+			fmt.Fprint(&buf, "</urlset>")
 		}
 	}
-	if rss {
-		fmt.Fprint(w, "</channel></rss>")
-	} else {
-		fmt.Fprint(w, "</urlset>")
+	etag := `"` + auth.Digest(buf.String()) + `"`
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "public, no-cache")
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Header().Set("Content-Length", strconv.Itoa(buf.Len()))
+	if r.Method != http.MethodHead {
+		w.Write(buf.Bytes())
 	}
 }

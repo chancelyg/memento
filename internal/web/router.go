@@ -155,6 +155,11 @@ func (a *Server) asset(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, 404)
 		return
 	}
-	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.Header().Set("ETag", `"`+assetDigest+`"`)
+	if r.URL.Query().Get("v") == assetDigest {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	} else {
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+	}
 	http.ServeContent(w, r, p, time.Time{}, bytes.NewReader(b))
 }

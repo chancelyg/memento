@@ -1,6 +1,9 @@
 package content
 
 import (
+	"bytes"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,24 +21,43 @@ func write(t *testing.T, root, name, data string) {
 	}
 }
 
-const png = "\x89PNG\r\n\x1a\n"
+const pngStub = "\x89PNG\r\n\x1a\n"
 
 func TestParseRelativeImages(t *testing.T) {
 	root := t.TempDir()
-	write(t, root, "posts/初夏 散步.md", "---\ntitle: 初夏\nslug: summer\ndate: 2026-06-12\ncategories: [生活]\ncover: .assets/a.png\n---\n![湖](.assets/a.png) ![lost](/imgs/old.png) ![r](https://img.example/x.png)\n")
-	write(t, root, "posts/.assets/a.png", png)
-	write(t, root, "posts/.assets/unused.png", png)
+	var realPNG bytes.Buffer
+	if err := png.Encode(&realPNG, image.NewNRGBA(image.Rect(0, 0, 64, 48))); err != nil {
+		t.Fatal(err)
+	}
+	write(t, root, "posts/初夏 散步.md", "---\ntitle: 初夏\nslug: summer\ndate: 2026-06-12\ncategories: [生活]\ncover: .assets/a.png\n---\n![湖](.assets/a.png) ![再看](.assets/a.png) ![stub](.assets/stub.png) ![lost](/imgs/old.png) ![r](https://img.example/x.png)\n")
+	write(t, root, "posts/秘密.md", "---\ntitle: 秘密\nslug: secret\ndate: 2026-06-12\npassword: pw\n---\n![密](.assets/a.png)\n")
+	write(t, root, "posts/.assets/a.png", realPNG.String())
+	write(t, root, "posts/.assets/stub.png", pngStub)
+	write(t, root, "posts/.assets/unused.png", pngStub)
 	idx, err := parse(root, "r1", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	p := idx.BySlug["summer"]
 	html := string(p.HTML)
-	if !strings.Contains(html, `src="/media/summer/posts/.assets/a.png"`) || !strings.Contains(html, `src="/imgs/old.png"`) || strings.Contains(html, `src="https://`) {
+	ver := strings.Trim(p.Files["posts/.assets/a.png"], `"`)
+	wantURL := "/media/summer/posts/.assets/a.png?v=" + ver
+	if ver == "" || strings.Count(html, `src="`+wantURL+`"`) != 2 || strings.Count(html, `width="64" height="48"`) != 2 {
 		t.Fatal(html)
 	}
-	if len(p.Files) != 1 || p.Files["posts/.assets/a.png"] == "" || p.Image != "/media/summer/posts/.assets/a.png" || p.Topic() != "生活" {
+	if !strings.Contains(html, `loading="lazy" decoding="async"`) || !strings.Contains(html, `src="/imgs/old.png" alt="lost" loading="lazy" decoding="async"`) || strings.Contains(html, `src="https://`) {
+		t.Fatal(html)
+	}
+	if strings.Contains(html, `alt="stub" loading="lazy" decoding="async" width=`) {
+		t.Fatal("stub image must not emit bogus dimensions:", html)
+	}
+	if len(p.Files) != 2 || p.Files["posts/.assets/a.png"] == "" || p.Image != wantURL || p.Topic() != "生活" {
 		t.Fatal("references", p.Files, p.Image)
+	}
+	// Protected articles never expose a versioned public URL.
+	sec := idx.BySlug["secret"]
+	if strings.Contains(string(sec.HTML), "?v=") || !strings.Contains(string(sec.HTML), `src="/media/secret/posts/.assets/a.png"`) {
+		t.Fatal("protected media url:", sec.HTML)
 	}
 }
 
