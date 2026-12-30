@@ -194,9 +194,9 @@
 <section id="panel-analytics" hidden class="stack settings"><h2>访问统计</h2>
 <form method="post" class="card" id="analytics-form" data-settings><header><h3>统计脚本</h3><div class="card-action">{{template "help" "analytics"}}</div></header>
 <section class="fieldset"><label class="field">统计代码<textarea class="textarea" name="beacon" rows="4" maxlength="2000" spellcheck="false" placeholder='&lt;script src="https://…/script.js" data-website-id="…"&gt;&lt;/script&gt;'>{{.Site.Beacon}}</textarea></label>
-<p id="csp-blocked" role="status" hidden>这是外站脚本，会被内容安全策略拦截。要使用它，请关闭下面的开关，并先了解风险：它能读取和改动公开页面，读取这个浏览器里保存的日记和片语草稿；登录前打开的公开页面如果没有关闭，它还能以你的身份访问后台。</p>
 <label class="field" data-orientation="horizontal"><input type="checkbox" role="switch" name="csp" {{if ne .Site.CSP "off"}}checked{{end}}>内容安全策略（CSP）</label>
-<p id="csp-risk" {{if ne .Site.CSP "off"}}hidden{{end}}>安全风险：已允许公开页面加载统计代码中的外站脚本，并向任意 HTTPS 地址发送数据。它能读取和改动公开页面，读取这个浏览器里保存的日记和片语草稿；登录前打开的公开页面如果没有关闭，它还能以你的身份访问后台。只使用你信任的统计服务。</p></section>
+<div class="alert" id="csp-blocked" role="status" hidden>{{template "warning-icon"}}<strong>外站脚本会被拦截，需关闭 CSP。关闭后它能够：</strong><section>{{template "script-risks"}}</section></div>
+<div class="alert" id="csp-risk" data-variant="destructive" {{if ne .Site.CSP "off"}}hidden{{end}}>{{template "warning-icon"}}<strong>CSP 已关闭。只使用你信任的外站脚本，它能够：</strong><section>{{template "script-risks"}}</section></div></section>
 <footer><button class="btn">保存</button><output aria-live="polite"></output></footer></form></section>
 <section id="panel-publish" hidden class="stack settings"><h2>文章设置</h2>
 <form method="post" id="refresh" class="card"><header><h3>当前版本</h3><div class="card-action">{{template "help" "version"}}</div></header>
@@ -260,6 +260,8 @@
 </section>
 <section id="panel-help" hidden class="stack settings"><article class="prose">{{help}}</article></section>
 </div></div></section>{{end}}{{end}}
+{{define "warning-icon"}}<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>{{end}}
+{{define "script-risks"}}<ul><li>读取和改动公开页面，向任意 HTTPS 地址发送数据</li><li>读取这个浏览器里的日记和片语草稿</li><li>借登录前打开、尚未关闭的公开页面，以你的身份访问后台</li></ul>{{end}}
 {{define "help"}}<button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="说明" popovertarget="help-{{.}}" popovertargetaction="show"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 11v6M12 7h.01"/></svg></button><div id="help-{{.}}" popover class="help-text">
 {{- if eq . "review"}}<p>访客留言通过后才公开。标记为垃圾的不公开，在后台保留。再点一次已选中的按钮，留言退回待审核。</p><p>开启通知后，有新的待审核留言时浏览器会提醒，只在后台页面打开时有效。</p>
 {{- else if eq . "favorite"}}<p>可以留空：来源链接、评分、日期、别名、类型和简介。不选收藏日期就取当天。</p><p>别名和类型填 JSON 数组，例如 <code>["科幻","冒险"]</code>。其他字段填 JSON 对象，例如 <code>{"author":"梭罗"}</code>。</p>

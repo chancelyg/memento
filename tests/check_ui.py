@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "internal/web/static"
-COMPONENTS = set("badge card card-action calendar date-picker dropdown-menu popover select btn dialog field fieldset input input-group item-group table table-container textarea".split())
+COMPONENTS = set("alert badge card card-action calendar date-picker dropdown-menu popover select btn dialog field fieldset input input-group item-group table table-container textarea".split())
 LAYOUT = set(
     "quotation shelves symbol remark uninterrupted floating-index "
     "panorama vacant conversation excerpt paired writing disclosure "

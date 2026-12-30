@@ -69,7 +69,7 @@ func TestAnalyticsScript(t *testing.T) {
 			t.Fatal("owner's visit", path)
 		}
 	}
-	if !strings.Contains(c.expect("GET", "/admin", "", 200), "安全风险") {
+	if !strings.Contains(c.expect("GET", "/admin", "", 200), `id="csp-risk" data-variant="destructive" >`) {
 		t.Fatal("no standing warning")
 	}
 	save(400, httpx.Object{"csp": "on"})
