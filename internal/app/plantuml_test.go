@@ -75,12 +75,12 @@ func TestPlantUML(t *testing.T) {
 	write("secret", "password: pw\n", "~~~plantuml\nsecret diagram\n~~~\n")
 	httpx.Check(c.a.Content.Update(""))
 	body := c.expect("GET", "/p/uml", "", 200)
-	src := regexp.MustCompile(`<img src="(/media/uml/\.plantuml/[0-9a-f]{32}\.svg)" alt="PlantUML 图">`).FindStringSubmatch(body)
+	src := regexp.MustCompile(`<img src="(/media/uml/\.plantuml/[0-9a-f]{32}\.svg)" alt="PlantUML 图" loading="lazy" decoding="async">`).FindStringSubmatch(body)
 	if src == nil || strings.Contains(body, "language-plantuml") || !strings.Contains(sent.Load().(string), "A -> B") {
 		t.Fatal("not rendered", body)
 	}
 	res := c.send("GET", src[1], "", "", "")
-	if res.Code != 200 || res.Header().Get("Content-Type") != "image/svg+xml" || !strings.Contains(res.Header().Get("Content-Security-Policy"), "sandbox") || !strings.Contains(res.Body.String(), "<svg") {
+	if res.Code != 200 || res.Header().Get("Content-Type") != "image/svg+xml" || res.Header().Get("Cache-Control") != "public, max-age=31536000, immutable" || !strings.Contains(res.Header().Get("Content-Security-Policy"), "sandbox") || !strings.Contains(res.Body.String(), "<svg") {
 		t.Fatal("diagram not served", res.Code, res.Header())
 	}
 	// Only the article that references a diagram serves it.

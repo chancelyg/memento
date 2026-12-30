@@ -32,8 +32,12 @@ func (a *Service) Icon(w http.ResponseWriter, r *http.Request) {
 		}
 		httpx.Check(err)
 		w.Header().Set("Content-Type", "image/png")
-		w.Header().Set("Cache-Control", "public, no-cache")
 		w.Header().Set("ETag", `"`+rev+`"`)
+		if r.URL.Query().Get("v") == rev {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "public, no-cache")
+		}
 		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(b))
 		return
 	}

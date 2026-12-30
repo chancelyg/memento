@@ -112,9 +112,12 @@ func (a *Service) Media(w http.ResponseWriter, r *http.Request) {
 		h.Set("Content-Type", media.Raster(head[:n]))
 	}
 	h.Set("ETag", etag)
-	h.Set("Cache-Control", "public, no-cache")
 	if p.Password != "" {
 		h.Set("Cache-Control", "private, no-cache")
+	} else if strings.HasPrefix(file, diagramDir+"/") || r.URL.Query().Get("v") == strings.Trim(etag, `"`) {
+		h.Set("Cache-Control", "public, max-age=31536000, immutable")
+	} else {
+		h.Set("Cache-Control", "public, no-cache")
 	}
 	http.ServeContent(w, r, "", time.Time{}, f)
 }

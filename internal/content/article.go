@@ -15,6 +15,7 @@ import (
 	"path"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -122,29 +123,49 @@ var (
 )
 
 // image resolves a local reference relative to the article and records it.
-func (p *Article) image(root, ref string) (string, error) {
+// When dims is non-nil, parsed pixel dimensions are cached by file path.
+func (p *Article) image(root, ref string, dims map[string][2]int) (string, [2]int, error) {
 	if p.Slug == AboutSlug && p.File == "" {
-		return "", fmt.Errorf("「关于」不支持本地图片：%s", ref)
+		return "", [2]int{}, fmt.Errorf("「关于」不支持本地图片：%s", ref)
 	}
 	file := path.Join(path.Dir(p.File), ref)
 	if !fs.ValidPath(file) || file == "." {
-		return "", fmt.Errorf("图片路径越界：%s", ref)
+		return "", [2]int{}, fmt.Errorf("图片路径越界：%s", ref)
+	}
+	mediaURL := func() string {
+		dest := p.MediaURL(file)
+		if p.Password == "" {
+			if ver := strings.Trim(p.Files[file], `"`); ver != "" {
+				dest += "?v=" + ver
+			}
+		}
+		return dest
 	}
 	if _, ok := p.Files[file]; ok {
-		return p.MediaURL(file), nil
+		var size [2]int
+		if dims != nil {
+			size = dims[file]
+		}
+		return mediaURL(), size, nil
 	}
 	f, err := os.OpenInRoot(root, file)
 	if err != nil {
-		return "", fmt.Errorf("找不到图片：%s", ref)
+		return "", [2]int{}, fmt.Errorf("找不到图片：%s", ref)
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, media.MaxImage+1))
 	if err != nil || media.Raster(b) == "" {
-		return "", fmt.Errorf("不是可用的图片（最大 10 MiB）：%s", ref)
+		return "", [2]int{}, fmt.Errorf("不是可用的图片（最大 10 MiB）：%s", ref)
 	}
 	sum := sha256.Sum256(b)
 	p.Files[file] = `"` + hex.EncodeToString(sum[:16]) + `"`
-	return p.MediaURL(file), nil
+	var size [2]int
+	if dims != nil {
+		w, h := media.Dimensions(b)
+		size = [2]int{w, h}
+		dims[file] = size
+	}
+	return mediaURL(), size, nil
 }
 
 func local(u *url.URL) bool { return !u.IsAbs() && u.Host == "" && !strings.HasPrefix(u.Path, "/") }
@@ -182,6 +203,7 @@ func (p *Article) render(root string, d *diagrams) error {
 	var remote []*ast.Image
 	var plantuml []*ast.FencedCodeBlock
 	var prose strings.Builder
+	dims := map[string][2]int{}
 	err := ast.Walk(doc, func(n ast.Node, enter bool) (ast.WalkStatus, error) {
 		if !enter {
 			return ast.WalkContinue, nil
@@ -227,14 +249,20 @@ func (p *Article) render(root string, d *diagrams) error {
 				remote = append(remote, node)
 				return ast.WalkSkipChildren, nil
 			}
+			node.SetAttributeString("loading", []byte("lazy"))
+			node.SetAttributeString("decoding", []byte("async"))
 			if !local(u) {
 				return ast.WalkContinue, nil
 			}
-			dest, err := p.image(root, u.Path)
+			dest, size, err := p.image(root, u.Path, dims)
 			if err != nil {
 				return ast.WalkStop, err
 			}
 			node.Destination = []byte(dest)
+			if size[0] > 0 && size[1] > 0 {
+				node.SetAttributeString("width", []byte(strconv.Itoa(size[0])))
+				node.SetAttributeString("height", []byte(strconv.Itoa(size[1])))
+			}
 		}
 		return ast.WalkContinue, nil
 	})
@@ -267,8 +295,11 @@ func (p *Article) render(root string, d *diagrams) error {
 		link := ast.NewLink()
 		link.Destination = []byte(p.MediaURL(file))
 		link.AppendChild(link, ast.NewString([]byte("PlantUML 图")))
+		img := ast.NewImage(link)
+		img.SetAttributeString("loading", []byte("lazy"))
+		img.SetAttributeString("decoding", []byte("async"))
 		para := ast.NewParagraph()
-		para.AppendChild(para, ast.NewImage(link))
+		para.AppendChild(para, img)
 		block.Parent().ReplaceChild(block.Parent(), block, para)
 	}
 	var buf bytes.Buffer
@@ -336,7 +367,7 @@ func read(root, file, kind string, d *diagrams) (*Article, error) {
 	if p.Cover != "" {
 		if httpx.WebURL(p.Cover) {
 			p.Image = p.Cover
-		} else if p.Image, err = p.image(root, p.Cover); err != nil {
+		} else if p.Image, _, err = p.image(root, p.Cover, nil); err != nil {
 			return nil, err
 		}
 	}

@@ -18,14 +18,15 @@ func (a *Server) seo(v *view, r *http.Request) {
 		return
 	}
 	base := a.Auth.Base(r)
-	if v.Image == "" {
-		if rev := a.Settings.BannerVersion(); rev != "" {
-			v.Image = base + "/media/home.jpg?v=" + rev
-		} else if v.Site.Icon != "" {
-			v.Image = v.Site.Icon
-			if !httpx.WebURL(v.Image) {
-				v.Image = base + v.Image
-			}
+	if v.Image != "" {
+		v.LargeCard = true
+	} else if rev := a.Settings.BannerVersion(); rev != "" {
+		v.Image = base + "/media/home.jpg?v=" + rev
+		v.LargeCard = true
+	} else if v.Site.Icon != "" {
+		v.Image = v.Site.Icon
+		if !httpx.WebURL(v.Image) {
+			v.Image = base + v.Image
 		}
 	}
 	author := v.Site.Nickname

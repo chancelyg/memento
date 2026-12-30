@@ -20,7 +20,7 @@ import (
 //go:embed templates/*.html static/*.js static/layout.css static/vendor
 var Files embed.FS
 
-func Templates() (*template.Template, error) {
+var assetDigest = func() string {
 	sum := sha256.New()
 	err := fs.WalkDir(Files, ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -36,17 +36,18 @@ func Templates() (*template.Template, error) {
 		sum.Write(b)
 		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	version := fmt.Sprintf("%x", sum.Sum(nil)[:8])
+	httpx.Check(err)
+	return fmt.Sprintf("%x", sum.Sum(nil)[:8])
+}()
+
+func Templates() (*template.Template, error) {
 	// The writing guide ships with the program, so it always matches it.
 	var guide bytes.Buffer
-	if err = goldmark.New(goldmark.WithExtensions(extension.GFM)).Convert(docs.Writing, &guide); err != nil {
+	if err := goldmark.New(goldmark.WithExtensions(extension.GFM)).Convert(docs.Writing, &guide); err != nil {
 		return nil, err
 	}
 	return template.New("site").Funcs(template.FuncMap{
-		"assetVersion": func() string { return version },
+		"assetVersion": func() string { return assetDigest },
 		"ownerGroups":  func() []ownerGroup { return ownerGroups },
 		"help":         func() template.HTML { return template.HTML(guide.String()) },
 		"fieldName": func(key string) string {
