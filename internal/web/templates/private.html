@@ -147,7 +147,7 @@
 <section id="panel-favorites" hidden class="stack settings"><div class="heading"><h2>收藏内容</h2><button type="button" class="btn" id="favorite-new">新增收藏</button></div>
 <form method="post" id="favorite" class="card" hidden><header><h3>新增收藏</h3><div class="card-action">{{template "help" "favorite"}}</div></header>
 <section class="fieldset"><div class="row-actions"><label class="btn" data-variant="outline"><input type="radio" name="type" value="movie" required>电影</label><label class="btn" data-variant="outline"><input type="radio" name="type" value="book" required>图书</label><label class="btn" data-variant="outline"><input type="radio" name="type" value="game" required>游戏</label></div>
-<label class="field">名称<input class="input" name="name" required></label><label class="field">海报<input class="input" name="poster" type="file" accept="image/*" required></label><label class="field">来源链接<input class="input" name="url" type="url"></label>
+<label class="field">名称<input class="input" name="name" required></label><div class="field"><span>海报</span><div class="enrol"><img class="jacket" id="poster" alt="海报预览" hidden><span class="jacket" id="poster-none"></span><div class="row-actions"><input type="file" id="poster-file" accept="image/*" aria-label="选择海报" hidden><button class="btn" type="button" id="poster-pick" data-variant="outline">上传</button><button class="btn" type="button" id="poster-drop" data-variant="ghost" hidden>删除</button></div></div></div><label class="field">来源链接<input class="input" name="url" type="url"></label>
 <div class="profile-pair"><label class="field">评分<input class="input" name="rating" type="number" min="0" max="10" step="0.1"></label><label class="field">发行日期<input class="input" name="release_date" ></label></div>
 <label class="field">别名（JSON）<input class="input" name="aka" ></label><label class="field">类型（JSON 数组）<input class="input" name="genres" ></label><div class="field"><span>收藏日期</span>{{template "date-field" "sort"}}</div>
 <label class="field">简介<textarea class="textarea" name="summary"></textarea></label>
@@ -172,13 +172,12 @@
 <section class="fieldset"><label class="field">站点地址<input class="input" name="origin" type="url" value="{{.Runtime.Origin}}" placeholder="https://www.example.org"></label><label class="field">时区<input class="input" name="zone" required value="{{.Runtime.Zone}}" placeholder="Asia/Shanghai"></label></section>
 <footer><button class="btn">保存</button><output aria-live="polite"></output></footer></form></section>
 <section id="panel-appearance" hidden class="stack settings"><h2>外观配置</h2>
-<form id="icon" class="card"><header><h3>站点图标</h3><div class="card-action">{{template "help" "icon"}}</div></header>
-<section class="enrol">{{if .Site.Icon}}<img class="glyph" src="{{.Site.Icon}}" alt="当前图标">{{else}}<span class="glyph"></span>{{end}}<label class="field">选择图片<input class="input" name="picture" type="file" accept="image/png,image/jpeg" required></label></section>
-<footer><button class="btn">上传</button>{{if .Site.Icon}}<button class="btn" type="button" id="icon-delete" data-variant="ghost">移除</button>{{end}}<output aria-live="polite"></output></footer></form>
-<form id="banner" class="card"><header><h3>首页横幅</h3><div class="card-action">{{template "help" "banner"}}</div></header>
-<section class="fieldset">{{if .BannerVersion}}<img class="panorama" src="/media/home.jpg?v={{.BannerVersion}}" alt="当前首页横幅">{{end}}
-<label class="field">选择图片<input class="input" name="picture" type="file" accept="image/jpeg,image/png" required></label></section>
-<footer><button class="btn">上传</button>{{if .BannerVersion}}<button class="btn" type="button" id="restore-banner" data-variant="ghost">移除</button>{{end}}<output aria-live="polite"></output></footer></form>
+<div id="icon" class="card" data-picture="/private/settings/icon" data-size="1024" data-type="image/png"><header><h3>站点图标</h3><div class="card-action">{{template "help" "icon"}}</div></header>
+<section class="enrol">{{if .Site.Icon}}<img class="glyph" src="{{.Site.Icon}}" alt="当前图标">{{else}}<span class="glyph"></span>{{end}}</section>
+<footer><input type="file" accept="image/*" aria-label="选择站点图标" hidden><button class="btn" type="button" data-pick>{{if .Site.Icon}}更换{{else}}上传{{end}}</button>{{if .Site.Icon}}<button class="btn" type="button" data-variant="ghost" data-drop="删除站点图标？删除后不能恢复。">删除</button>{{end}}<output aria-live="polite"></output></footer></div>
+<div id="banner" class="card" data-picture="/private/settings/banner" data-size="2560" data-type="image/jpeg"><header><h3>首页横幅</h3><div class="card-action">{{template "help" "banner"}}</div></header>
+<section>{{if .BannerVersion}}<img class="panorama" src="/media/home.jpg?v={{.BannerVersion}}" alt="当前首页横幅">{{else}}<p>尚未上传。</p>{{end}}</section>
+<footer><input type="file" accept="image/*" aria-label="选择首页横幅" hidden><button class="btn" type="button" data-pick>{{if .BannerVersion}}更换{{else}}上传{{end}}</button>{{if .BannerVersion}}<button class="btn" type="button" data-variant="ghost" data-drop="删除首页横幅？删除后不能恢复，首页不再显示照片。">删除</button>{{end}}<output aria-live="polite"></output></footer></div>
 <form method="post" class="card" data-settings><header><h3>代码风格</h3><div class="card-action">{{template "help" "code"}}</div></header>
 <section class="fieldset"><div class="row-actions">
 <label class="btn" data-variant="outline"><input type="radio" name="code_style" value="color" {{if or (not .Site.CodeStyle) (eq .Site.CodeStyle "color")}}checked{{end}}>彩色</label>
@@ -264,12 +263,12 @@
 {{define "script-risks"}}<ul><li>读取和改动公开页面，向任意 HTTPS 地址发送数据</li><li>读取这个浏览器里的日记和片语草稿</li><li>借登录前打开、尚未关闭的公开页面，以你的身份访问后台</li></ul>{{end}}
 {{define "help"}}<button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="说明" popovertarget="help-{{.}}" popovertargetaction="show"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 11v6M12 7h.01"/></svg></button><div id="help-{{.}}" popover class="help-text">
 {{- if eq . "review"}}<p>访客留言通过后才公开。标记为垃圾的不公开，在后台保留。再点一次已选中的按钮，留言退回待审核。</p><p>开启通知后，有新的待审核留言时浏览器会提醒，只在后台页面打开时有效。</p>
-{{- else if eq . "favorite"}}<p>可以留空：来源链接、评分、日期、别名、类型和简介。不选收藏日期就取当天。</p><p>别名和类型填 JSON 数组，例如 <code>["科幻","冒险"]</code>。其他字段填 JSON 对象，例如 <code>{"author":"梭罗"}</code>。</p>
+{{- else if eq . "favorite"}}<p>新增时必须有海报。更换或删除海报，点「保存」后才生效。</p><p>可以留空：来源链接、评分、日期、别名、类型和简介。不选收藏日期就取当天。</p><p>别名和类型填 JSON 数组，例如 <code>["科幻","冒险"]</code>。其他字段填 JSON 对象，例如 <code>{"author":"梭罗"}</code>。</p>
 {{- else if eq . "site"}}<ul><li>站点名称：页面左上角、浏览器标题和 RSS</li><li>欢迎语：首页的大标题</li><li>简介：首页标题下的一句话，也用作搜索引擎和 RSS 的描述</li><li>联系方式：页脚「联系作者」的链接，留空不显示</li></ul>
 {{- else if eq . "author"}}<p>显示名称是你留言时的署名，也写入搜索引擎读取的作者信息。</p><p>邮箱、城市、个人主页和简介目前只保存，不在页面上显示。</p>
 {{- else if eq . "address"}}<p>站点地址是访客看到的网址，用于分享链接、RSS、站点地图和 Webhook 地址。留空时按访问的地址推断。</p><p>时区决定日记、收藏和片语的日期，填 <code>Asia/Shanghai</code> 这样的名称。</p>
-{{- else if eq . "icon"}}<p>显示在浏览器标签页。接受 PNG 或 JPEG，居中裁成正方形。</p>
-{{- else if eq . "banner"}}<p>显示在首页标题下方，宽屏裁成 4:1，手机约 2.2:1。接受 PNG 或 JPEG，宽度最好不小于 2080px。</p>
+{{- else if eq . "icon"}}<p>显示在浏览器标签页，居中裁成正方形。选好图片立即生效。</p>
+{{- else if eq . "banner"}}<p>显示在首页标题下方，宽屏裁成 4:1，手机约 2.2:1，宽度最好不小于 2080px。选好图片立即生效。</p>
 {{- else if eq . "code"}}<p>文章中代码块的配色。夜间风格的代码块始终是深色背景，不随页面深浅色变化。</p>
 {{- else if eq . "navigation"}}<p>控制页面顶部导航显示哪些入口，从上到下对应从左到右，至少保留一项。</p><p>「关于」在写了内容后才出现。「日记」固定在最后，只有你登录后能看到。</p>
 {{- else if eq . "version"}}<p>网站正在展示的文章数量和内容版本。</p><p>修改文章后点「刷新内容」，程序重新读取内容来源并发布。失败时网站保持上一版。</p>

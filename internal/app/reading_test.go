@@ -33,7 +33,9 @@ func TestBannerOverride(t *testing.T) {
 	if c.expect("GET", media, "", 200) != buf.String() {
 		t.Fatal("image not re-encoded")
 	}
-	c.expect("PUT", api, "not an image", 400)
+	if !strings.Contains(c.expect("PUT", api, "not an image", 400), "只支持 JPEG 或 PNG") {
+		t.Fatal("refusal without a reason")
+	}
 	c.expect("PUT", api, buf.String()[:26], 400)
 	res := c.send("GET", media, "", "", "")
 	r := httptest.NewRequest("GET", media, nil)

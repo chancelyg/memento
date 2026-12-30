@@ -208,9 +208,15 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, 400)
 		return
 	}
-	b, ok := imageInput(r.Context(), m, create)
-	if !ok {
-		httpx.Reply(w, 400, "需要有效的栅格海报，最大 10 MiB")
+	// An update drops the poster with "image_base64": null.
+	raw, has := m["image_base64"]
+	if _, remote := m["image_url"]; has && raw == nil && !remote && !create {
+		values["image"], values["image_mime"] = nil, nil
+		delete(m, "image_base64")
+	}
+	b, e := imageInput(r.Context(), m, create)
+	if e != nil {
+		httpx.Reply(w, 400, e.Error())
 		return
 	}
 	if b != nil {

@@ -521,16 +521,50 @@ if (outline) {
   window.addEventListener('resize', () => markSection(true));
   markSection();
 }
-submit('#banner', async (_, data) => {
-  if (!data.picture?.size || data.picture.size > 10 * 1024 * 1024) throw Error('请选择不超过 10 MiB 的图片。');
-  await request('/private/settings/banner', 'PUT', data.picture);
-  reload();
-});
-if ($('#restore-banner')) $('#restore-banner').onclick = () => act(async () => {
-  if (!confirm('移除后台上传的图片？没有内容库图片时，首页将不显示横幅。')) return;
-  await request('/private/settings/banner', 'DELETE');
-  reload();
-});
+// draw reads a picture the browser can open, turns it upright and scales it
+// down to fit within size pixels. JPEG has no transparency, so it gets white.
+async function draw(file, size, type) {
+  let bitmap;
+  try { bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch { throw Error('浏览器无法读取这张图片，请换成 JPEG、PNG 或 WebP。'); }
+  const scale = Math.min(1, size / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const context = canvas.getContext('2d');
+  if (type === 'image/jpeg') {
+    context.fillStyle = 'white';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return canvas;
+}
+// A picture card shows the current picture; choosing a file uploads it.
+for (const card of all('[data-picture]')) {
+  const input = card.querySelector('input[type=file]'), out = card.querySelector('output');
+  const pick = card.querySelector('[data-pick]'), drop = card.querySelector('[data-drop]');
+  const send = async (el, action) => {
+    const done = busy(el);
+    out.textContent = '';
+    try { await action(); reload(); } catch (error) { out.textContent = error.message; } finally { done(); }
+  };
+  pick.onclick = () => input.click();
+  input.onchange = () => {
+    const file = input.files[0], { picture, size, type } = card.dataset;
+    input.value = '';
+    if (file) send(pick, async () => {
+      const canvas = await draw(file, Number(size), type);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, type, .9));
+      if (!blob) throw Error('图片处理失败，请换一张。');
+      await request(picture, 'PUT', new File([blob], 'picture', { type }));
+    });
+  };
+  if (drop) drop.onclick = () => {
+    if (confirm(drop.dataset.drop)) send(drop, () => request(card.dataset.picture, 'DELETE'));
+  };
+}
 for (const radio of all('input[name="code_style"]')) radio.onchange = () => {
   document.body.dataset.code = radio.value;
 };
@@ -555,16 +589,6 @@ if ($('#analytics-form')) {
   beacon.oninput = csp.onchange = check;
   check();
 }
-submit('#icon', async (_, data) => {
-  if (!data.picture?.size || data.picture.size > 10 * 1024 * 1024) throw Error('请选择不超过 10 MiB 的图片。');
-  await request('/private/settings/icon', 'PUT', data.picture);
-  reload();
-});
-if ($('#icon-delete')) $('#icon-delete').onclick = () => act(async () => {
-  if (!confirm('移除站点图标？')) return;
-  await request('/private/settings/icon', 'DELETE');
-  reload();
-});
 // Navigation: switches choose the entries, the arrows their order.
 if ($('#navigation-form')) {
   const editor = $('#navigation-form .nav-editor');
@@ -675,9 +699,34 @@ if ($('#tabs')) {
     reload();
   });
   const form = $('#favorite');
+  // poster is what saving sends: undefined keeps the current one, null
+  // removes it, a data URL replaces it.
+  let poster;
+  function showPoster(src = '', value) {
+    poster = value;
+    $('#poster').hidden = $('#poster-drop').hidden = !src;
+    $('#poster-none').hidden = Boolean(src);
+    if (src) $('#poster').src = src; else $('#poster').removeAttribute('src');
+    $('#poster-pick').textContent = src ? '更换' : '上传';
+  }
+  $('#poster-pick').onclick = () => $('#poster-file').click();
+  $('#poster-file').onchange = async () => {
+    const file = $('#poster-file').files[0], out = form.querySelector('output');
+    $('#poster-file').value = '';
+    if (!file) return;
+    out.textContent = '';
+    let url;
+    const done = busy($('#poster-pick'));
+    try { url = (await draw(file, 1200, 'image/jpeg')).toDataURL('image/jpeg', .9); }
+    catch (error) { out.textContent = error.message; }
+    finally { done(); }
+    if (url) showPoster(url, url);
+  };
+  $('#poster-drop').onclick = () => showPoster('', form.dataset.id ? null : undefined);
   form.onreset = () => {
     delete form.dataset.id;
-    form.elements.poster.required = true;
+    showPoster();
+    form.querySelector('output').textContent = '';
     form.querySelector('h3').textContent = '新增收藏';
     form.hidden = true;
     $('#favorite-new').hidden = false;
@@ -695,7 +744,7 @@ if ($('#tabs')) {
       form.elements.namedItem(k).value = v == null ? '' : ['extra','genres','aka'].includes(k) ? JSON.stringify(v) : v;
     }
     form.elements.sort_date.dispatchEvent(new Event('change', { bubbles: true }));
-    form.elements.poster.required = false;
+    showPoster(item.has_image ? item.image_url : '');
     form.querySelector('h3').textContent = '编辑收藏';
     form.hidden = false;
     $('#favorite-new').hidden = true;
@@ -708,16 +757,8 @@ if ($('#tabs')) {
   });
   submit('#favorite', async (form, data) => {
     const id = form.dataset.id;
-    if (data.poster.size) {
-      if (data.poster.size > 10 * 1024 * 1024) throw Error('图片不能超过 10 MiB');
-      data.image_base64 = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = reject;
-        reader.readAsDataURL(data.poster);
-      });
-    }
-    delete data.poster;
+    if (!id && !poster) throw Error('请先上传海报。');
+    if (poster !== undefined) data.image_base64 = poster;
     for (const k of ['aka','genres','extra']) data[k] = data[k] ? JSON.parse(data[k]) : null;
     data.rating = data.rating ? Number(data.rating) : null;
     if (!data.sort_date) delete data.sort_date;

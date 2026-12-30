@@ -224,6 +224,38 @@ func TestPosterUpload(t *testing.T) {
 	if rec.Code != 304 {
 		t.Fatalf("revalidation: %d", rec.Code)
 	}
+	// An update keeps the poster unless it asks to drop it, and says why a
+	// new one is refused.
+	c.login()
+	const edit = "/private/favorites/1"
+	c.expect("PUT", edit, `{"name":"Renamed"}`, 200)
+	for body, want := range map[string]string{
+		`{"image_base64":null,"image_url":"https://example.org/a.jpg"}`: "只能提供一个",
+		`{"image_base64":null,"image_url":null}`:                        "只能提供一个",
+		`{"image_base64":"PHN2Zy8+"}`:                                   "只支持 JPEG",
+		`{"image_base64":"?"}`:                                          "Base64",
+		`{"image_url":"http://127.0.0.1/a.jpg"}`:                        "无法下载",
+	} {
+		if got := c.expect("PUT", edit, body, 400); !strings.Contains(got, want) {
+			t.Errorf("%s: %s", body, got)
+		}
+	}
+	large := httpx.Marshal(httpx.Object{"image_base64": base64.StdEncoding.EncodeToString([]byte(png + strings.Repeat("x", 10<<20)))})
+	if !strings.Contains(c.expect("PUT", edit, large, 400), "超过 10 MiB") {
+		t.Error("oversized poster without a reason")
+	}
+	if c.expect("GET", path, "", 200) != png {
+		t.Fatal("poster changed")
+	}
+	if !strings.Contains(c.expect("PUT", edit, `{"image_base64":null}`, 200), `"has_image":false`) {
+		t.Fatal("poster kept")
+	}
+	c.expect("GET", path, "", 404)
+	c.expect("GET", "/favorites/1", "", 200)
+	c.expect("POST", "/private/favorites", `{"type":"movie","name":"No poster","image_base64":null}`, 400)
+	if !strings.Contains(c.expect("POST", "/private/favorites", `{"type":"movie","name":"No poster"}`, 400), "缺少海报") {
+		t.Error("missing poster without a reason")
+	}
 }
 
 func TestAuthRollbackAndHeaders(t *testing.T) {
